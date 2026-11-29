@@ -892,3 +892,21 @@ The local official MCP client suite and all three locked npm audits passed.
 The pinned nginx/Alpine image served the local fixture under the hardened
 runtime profile and passed the high/critical Trivy audit. Hosted Qt/Wasm images
 and the exact promotion candidate require their separate CI results.
+
+### Website correction review
+- [x] Blue light/dark local preview and source-backed documentation implemented.
+- [x] Both environment build outputs and desktop/mobile theme/docs behavior tested.
+- [ ] Operator visual acceptance of the corrected preview.
+- [ ] Separate approval and qualification before any corrected staging deployment.
+- [x] Reconciled the review branch with `dev` and verified guide provenance,
+  palette contrast, landing-page copy, and reader bundling on Linux.
+
+### Integration pull request routing
+
+- [x] Local promotion policy tests accept feature and Dependabot pull requests
+  into `dev`, including the metadata for site redesign PR #41. Staging and
+  production source branches are covered by acceptance and rejection tests.
+- [x] Release policy fixtures select a successful exact-tree `dev` push run
+  and require the existing staging and production promotion evidence.
+- [x] The HTML theme selector restores saved modes and follows system changes
+  in the pinned Chromium browser. Hosted Qt WebAssembly validation is pending.

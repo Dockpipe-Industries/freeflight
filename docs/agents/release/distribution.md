@@ -1,6 +1,7 @@
 # Release and registry boundaries
 
-Promotion: js/dev -> dev -> staging -> master. master is production/default.
+Integrate work through pull requests to `dev`. Promote `dev` to `staging`
+and `staging` to `master`, the production and default branch.
 Use VERSION and release notes; draft PRs unless user says otherwise. Do not modify
 organization security, branch protections, credentials or persistent permissions
 without required action-time approval. Never publish untested production artifacts.

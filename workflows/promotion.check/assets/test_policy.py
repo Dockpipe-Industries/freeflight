@@ -1,106 +1,68 @@
 # SPDX-License-Identifier: Apache-2.0
-import copy
 import unittest
-from policy import BOT, BOT_ID, dependency_changes, validate
+
+from policy import validate
 
 REPO = 'Dockpipe-Industries/freeflight'
-ACTION = '      - uses: actions/checkout@' + 'a' * 40 + ' # v4\n'
-CHANGES = {'.github/workflows/ci.yml': (ACTION, ACTION.replace('a' * 40, 'b' * 40))}
+FORK = 'contributor/freeflight'
 
 
-def event():
-    return {'pull_request': {'base': {'ref': 'dev', 'repo': {'full_name': REPO}},
-                            'head': {'ref': 'dependabot/github_actions/dev/actions/checkout-7', 'repo': {'full_name': REPO}},
-                            'user': {'login': BOT, 'id': BOT_ID, 'type': 'Bot'}}}
+def pull_request(base, head, head_repo=REPO, base_repo=REPO):
+    return {
+        'pull_request': {
+            'base': {'ref': base, 'repo': {'full_name': base_repo}},
+            'head': {'ref': head, 'repo': {'full_name': head_repo}},
+        },
+    }
 
 
 class PolicyTests(unittest.TestCase):
-    def run_policy(self, value=None, actor=BOT, actor_id=BOT_ID, changes=None):
-        return validate('pull_request', value or event(), REPO, actor, actor_id, CHANGES if changes is None else changes)
+    def test_dev_accepts_work_and_dependency_branches(self):
+        for head, repository in (
+            ('fix/site-design-docs', REPO),
+            ('js/dev', REPO),
+            ('dependabot/github_actions/dev/actions/setup-python-7.1.0', REPO),
+            ('dependabot/npm_and_yarn/workers/typescript/js/dev/typescript-7.0.2', REPO),
+            ('feature', FORK),
+        ):
+            with self.subTest(head=head, repository=repository):
+                event = pull_request('dev', head, head_repo=repository)
+                self.assertEqual(validate('pull_request', event, REPO),
+                                 'No staging or production promotion requested')
 
-    def test_authentic_dependabot(self):
-        self.assertIn('all qualification checks still required', self.run_policy())
+    def test_unprotected_target(self):
+        event = pull_request('js/dev', 'feature')
+        self.assertEqual(validate('pull_request', event, REPO),
+                         'No staging or production promotion requested')
 
-    def test_real_dependabot_ecosystem_branch_names(self):
-        e = event()
-        e['pull_request']['head']['ref'] = 'dependabot/npm_and_yarn/workers/typescript/dev/typescript-5.9.4'
-        changes = {'workers/typescript/package.json': ('{"dependencies":{"typescript":"5.9.3"}}', '{"dependencies":{"typescript":"5.9.4"}}')}
-        self.assertIn('Authentic', self.run_policy(e, changes=changes))
-        e['pull_request']['head']['ref'] = 'dependabot/npm/workers/typescript/dev/typescript-5.9.4'
-        with self.assertRaises(ValueError): self.run_policy(e, changes=changes)
-        e['pull_request']['head']['ref'] = 'dependabot/nuget/workers/roslyn/dev/Microsoft.Build.Locator-1.11.2'
-        old = '<PackageReference Include="Microsoft.Build.Locator" Version="1.7.8" />'
-        self.assertIn('Authentic', self.run_policy(e, changes={'workers/roslyn/FreeFlight.Roslyn.csproj': (old, old.replace('1.7.8', '1.11.2'))}))
+    def test_staging_and_production_promotions(self):
+        for base, head in [('staging', 'dev'), ('master', 'staging')]:
+            with self.subTest(base=base, head=head):
+                self.assertEqual(validate('pull_request', pull_request(base, head), REPO),
+                                 f'Valid promotion: {head} -> {base}')
 
-    def test_ordinary_promotions(self):
-        for base, head in [('dev', 'js/dev'), ('staging', 'dev'), ('master', 'staging')]:
-            e = event(); e['pull_request']['base']['ref'] = base; e['pull_request']['head']['ref'] = head
-            self.assertIn('Valid promotion', self.run_policy(e, actor='maintainer', actor_id=123))
+    def test_staging_and_production_reject_other_branches(self):
+        for base in ('staging', 'master'):
+            for head in ('fix/site-design-docs', 'js/dev', 'dependabot/nuget/dev/example'):
+                with self.subTest(base=base, head=head), self.assertRaisesRegex(ValueError, 'Expected promotion'):
+                    validate('pull_request', pull_request(base, head), REPO)
 
-    def test_invalid_identities(self):
-        for actor, actor_id in [('maintainer', BOT_ID), (BOT, 123), ('dependabot', BOT_ID), ('', '')]:
-            with self.subTest(actor=actor, actor_id=actor_id), self.assertRaises(ValueError):
-                self.run_policy(actor=actor, actor_id=actor_id)
-        for field, value in [('login', 'maintainer'), ('id', 123), ('type', 'User')]:
-            e = event(); e['pull_request']['user'][field] = value
-            with self.subTest(field=field), self.assertRaises(ValueError): self.run_policy(e)
+    def test_staging_and_production_reject_fork_heads(self):
+        for base, head in [('staging', 'dev'), ('master', 'staging')]:
+            with self.subTest(base=base), self.assertRaisesRegex(ValueError, 'same-repository head'):
+                validate('pull_request', pull_request(base, head, head_repo=FORK), REPO)
 
-    def test_spoofed_heads_and_bases(self):
-        for head in ['deps/dev-upload-artifact-7', 'feature', 'dependabot/unknown/x', 'dependabot/github_actions']:
-            e = event(); e['pull_request']['head']['ref'] = head
-            with self.subTest(head=head), self.assertRaises(ValueError): self.run_policy(e)
-        for base in ['master', 'staging']:
-            e = event(); e['pull_request']['base']['ref'] = base
-            with self.subTest(base=base), self.assertRaises(ValueError): self.run_policy(e)
-        for side in ['base', 'head']:
-            e = event(); e['pull_request'][side]['repo']['full_name'] = 'attacker/freeflight'
-            with self.subTest(side=side), self.assertRaises(ValueError): self.run_policy(e)
-
-    def test_no_diff_or_unrelated_files(self):
-        for changes in [{}, {'src/main.cpp': ('old', 'new')}, {**CHANGES, 'README.md': ('old', 'new')}]:
-            with self.subTest(changes=changes), self.assertRaises(ValueError): self.run_policy(changes=changes)
-        with self.assertRaises(ValueError): validate('pull_request', event(), REPO, BOT, BOT_ID)
-
-    def test_workflow_commands_permissions_and_identity_cannot_change(self):
-        for new in [ACTION + '      - run: arbitrary\n', ACTION.replace('actions/checkout', 'attacker/checkout'),
-                    ACTION.replace('a' * 40, 'main'), ACTION + 'permissions: write-all\n', ACTION * 2]:
-            with self.subTest(new=new), self.assertRaises(ValueError):
-                self.run_policy(changes={'.github/workflows/ci.yml': (ACTION, new)})
-
-    def test_action_and_package_relocation_rejected(self):
-        other = ACTION.replace('actions/checkout', 'vendor/publish')
-        old = ACTION + '        with:\n          token: first\n' + other + '        with:\n          token: second\n'
-        new = other + '        with:\n          token: first\n' + ACTION + '        with:\n          token: second\n'
-        with self.assertRaises(ValueError): self.run_policy(changes={'.github/workflows/ci.yml': (old, new)})
-        a = '<PackageReference Include="First" Version="1.0.0" />\n'
-        b = a.replace('First', 'Second')
-        with self.assertRaises(ValueError): dependency_changes('nuget', {'workers/roslyn/FreeFlight.Roslyn.csproj': (a + '</ItemGroup>\n<ItemGroup>\n' + b, b + '</ItemGroup>\n<ItemGroup>\n' + a)})
-
-    def test_npm_versions_only(self):
-        changes = {'workers/typescript/package.json': ('{"dependencies":{"typescript":"5.9.3"}}', '{"dependencies":{"typescript":"7.0.2"}}'),
-                   'workers/typescript/package-lock.json': ('{}', '{"lockfileVersion":3}')}
-        dependency_changes('npm', changes)
-        for new in ['{"dependencies":{"typescript":"file:/tmp/x"}}', '{"scripts":{"install":"bad"},"dependencies":{"typescript":"7.0.2"}}', '{"dependencies":{"other":"1.0.0"}}']:
-            altered = copy.deepcopy(changes); altered['workers/typescript/package.json'] = (changes['workers/typescript/package.json'][0], new)
-            with self.subTest(new=new), self.assertRaises(ValueError): dependency_changes('npm', altered)
-
-    def test_nuget_version_only(self):
-        old = '    <PackageReference Include="Microsoft.Build.Locator" Version="1.7.8" />'
-        new = old.replace('1.7.8', '1.11.2')
-        dependency_changes('nuget', {'workers/roslyn/FreeFlight.Roslyn.csproj': (old, new)})
-        for altered in [new + '\n<Target Name="bad" />', new.replace('Microsoft.Build.Locator', 'Other'), new.replace(' />', ' ExcludeAssets="runtime" />')]:
-            with self.subTest(altered=altered), self.assertRaises(ValueError):
-                dependency_changes('nuget', {'workers/roslyn/FreeFlight.Roslyn.csproj': (old, altered)})
-
-    def test_added_removed_and_lock_only_rejected(self):
-        for changes in [{'.github/workflows/ci.yml': (None, ACTION)}, {'.github/workflows/ci.yml': (ACTION, None)}]:
-            with self.assertRaises(ValueError): self.run_policy(changes=changes)
-        with self.assertRaises(ValueError): dependency_changes('npm', {'workers/typescript/package-lock.json': ('{}', '{}')})
+    def test_foreign_base_is_rejected(self):
+        for base in ('js/dev', 'dev', 'staging', 'master'):
+            with self.subTest(base=base), self.assertRaisesRegex(ValueError, 'Foreign base repository'):
+                validate('pull_request', pull_request(base, 'feature', base_repo=FORK), REPO)
 
     def test_local_events(self):
-        for name in ['push', 'workflow_dispatch', 'workflow_call']:
-            self.assertIn('No pull-request', validate(name, {}, REPO, '', ''))
-        with self.assertRaises(ValueError): validate('pull_request_target', {}, REPO, BOT, BOT_ID)
+        for name in ('push', 'workflow_dispatch', 'workflow_call'):
+            with self.subTest(name=name):
+                self.assertEqual(validate(name, {}, REPO), 'No pull-request promotion requested')
+        with self.assertRaisesRegex(ValueError, 'Unsupported event'):
+            validate('pull_request_target', {}, REPO)
 
 
 if __name__ == '__main__':

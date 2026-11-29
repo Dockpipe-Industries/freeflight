@@ -12,6 +12,8 @@ import ast
 import tarfile
 
 REPO = 'Dockpipe-Industries/freeflight'
+QUALIFICATION_BRANCH = 'dev'
+PROMOTIONS = {'master': 'staging', 'staging': 'dev'}
 PLATFORMS = {'native-ubuntu-24.04': 'linux-x64', 'native-ubuntu-24.04-arm': 'linux-arm64',
              'native-windows-2022': 'win-x64', 'native-macos-15': 'osx-arm64'}
 EXTRAS = {'qt-wasm-site-staging', 'qt-wasm-site-production', 'qt-site-container-staging',
@@ -27,7 +29,7 @@ def check_run(run, path, source=None):
     require(run.get('repository', {}).get('full_name') == REPO and
             run.get('head_repository', {}).get('full_name') == REPO, 'Foreign run repository')
     require(run.get('path') == path and run.get('event') == 'push' and
-            run.get('head_branch') == 'js/dev', 'Expected exact js/dev push workflow')
+            run.get('head_branch') == QUALIFICATION_BRANCH, 'Expected exact dev push workflow')
     require(run.get('status') == 'completed' and run.get('conclusion') == 'success', 'Run not successfully completed')
     require(re.fullmatch('[a-f0-9]{40}', run.get('head_sha', '')), 'Invalid source SHA')
     require(source is None or source == run['head_sha'], 'Qualification source mismatch')
@@ -66,10 +68,9 @@ def check_promotion(source, master, pulls, ancestor, tree, channel='production')
     target = master
     chain = []
     require(channel in ('production', 'staging'), 'Unknown promotion channel')
-    edges = [('staging', 'dev'), ('dev', 'js/dev')]
-    if channel == 'production':
-        edges.insert(0, ('master', 'staging'))
-    for base, head in edges:
+    bases = ('master', 'staging') if channel == 'production' else ('staging',)
+    for base in bases:
+        head = PROMOTIONS[base]
         eligible = [p for p in pulls if p.get('merged_at') and p.get('base', {}).get('ref') == base
                     and p.get('head', {}).get('ref') == head
                     and p['base'].get('repo', {}).get('full_name') == REPO

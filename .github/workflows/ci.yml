@@ -2,7 +2,7 @@ name: CI
 on:
   pull_request:
     branches: [master, staging, dev, js/dev]
-  # Implementation is pushed to js/dev. Protected-branch PRs validate promotion proposals.
+  # Push runs on js/dev retain the artifacts required by release qualification.
   push:
     branches: [js/dev]
   workflow_dispatch:

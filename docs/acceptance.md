@@ -900,3 +900,9 @@ and the exact promotion candidate require their separate CI results.
 - [ ] Separate approval and qualification before any corrected staging deployment.
 - [x] Reconciled the review branch with `dev` and verified guide provenance,
   palette contrast, landing-page copy, and reader bundling on Linux.
+
+### Integration pull request routing
+
+- [x] Local promotion policy tests accept feature and Dependabot pull requests
+  into `dev`, including the metadata for site redesign PR #41. Staging and
+  production source branches are covered by acceptance and rejection tests.

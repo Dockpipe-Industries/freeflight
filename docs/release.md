@@ -1,8 +1,9 @@
 # Release qualification
 
-FreeFlight uses `js/dev → dev → staging → master`. Promote with reviewed pull
-requests. `master` is the production/default branch. Keep the numeric `VERSION`
-and release notes synchronized; a production promotion must describe its changes.
+FreeFlight integrates changes through pull requests to `dev`. Promote
+`dev` to `staging` and `staging` to `master` with reviewed pull requests.
+`master` is the production and default branch. Keep the numeric `VERSION`
+and release notes synchronized. A production promotion must describe its changes.
 Do not publish a tag or artifact merely because a build succeeded.
 
 ## Current automation
@@ -19,8 +20,8 @@ CodeQL evidence, promotion ancestry and complete prebuilt artifacts. Default mod
 is read-only; explicitly selected publication has scoped ephemeral write permission.
 See [release-automation.md](release-automation.md) for gates and external status.
 CodeQL uses the same `core.build`
-DockPipe task under manual C++ tracing. Dependabot tracks Actions, npm and NuGet
-updates into `js/dev`; it does not replace vulnerability scanning.
+DockPipe task under manual C++ tracing. Dependabot version updates for
+Actions, npm and NuGet target `dev`. Vulnerability scanning runs separately.
 
 ## Pinned DockPipe bootstrap
 

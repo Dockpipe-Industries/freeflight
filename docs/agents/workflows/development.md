@@ -16,19 +16,15 @@ Validate YAML with dockpipe workflow validate. Pin CI toolchains and document an
 runner fallback; native builds remain possible without DockPipe.
 # Branch discipline
 
-Implement on js/dev only. Use promotion pull requests js/dev -> dev -> staging ->
-master; never push implementation directly to the three promotion branches.
-Keep master default. Preserve prior commits without force pushes. Security-sensitive
-branch protection changes require separately approved settings.
+Use `dev` as the integration target for implementation and Dependabot
+version updates. Regular review and CI apply to every pull request into
+`dev`. The promotion.check workflow enforces `dev` to `staging` and
+`staging` to `master` from the same repository.
 
-
-The promotion.check workflow permits authentic Dependabot dependency-only PRs to
-dev: GitHub bot actor/author IDs, same-repository head, recognized bot branch and
-bounded allowed-file diff are required. Action and PackageReference replacements
-preserve identity, position and surrounding build policy. Ordinary development
-still uses js/dev -> dev -> staging -> master. No protection or qualification check
-is bypassed. A maintainer-created replacement or maintainer-triggered bot event
-does not impersonate Dependabot; it remains outside this exception.
+Use pull requests for changes to `dev`, `staging`, and `master`. Keep
+`master` as the default branch and preserve prior commits. Changes to
+GitHub branch protection settings require separate approval. Release
+artifact qualification follows [the release automation guide](../../release-automation.md).
 
 Lockfile JSON is accepted as dependency metadata, not proof of integrity or registry
 trust. Locked installs, vulnerability checks, semantic tests and full platform CI

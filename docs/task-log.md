@@ -1710,3 +1710,17 @@ from its locked browser dependencies and included the seven source guides
 and renderer notices. The dependency audit found one low-severity DOMPurify
 advisory group and zero high or critical findings. Full Qt WebAssembly and
 browser smoke tests were not rerun locally for this conflict resolution.
+
+## 2026-11-29 Integration pull request routing
+
+PR #41 skipped native and site qualification because the promotion check
+classified its feature branch as a Dependabot exception and rejected the
+27-file diff. Dependabot version updates already target `dev` for Actions, npm,
+and NuGet on the default branch.
+
+The promotion check now validates source branches only for staging and
+production. Local tests cover `dev` requests from feature, shared development,
+Dependabot, and fork branches, plus same-repository promotion requirements for
+staging and production. The revised check also passed with PR #41's GitHub
+payload. GitHub rulesets, CI job requirements, and release artifact provenance
+retain their existing configuration.

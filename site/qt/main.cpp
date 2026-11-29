@@ -7,12 +7,20 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QStyleHints>
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #endif
 class SiteBridge : public QObject {
     Q_OBJECT
+    Q_PROPERTY(bool systemDark READ systemDark NOTIFY systemDarkChanged)
+
 public:
+    SiteBridge() {
+        connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged,
+                this, &SiteBridge::systemDarkChanged);
+    }
+
     Q_INVOKABLE int themeMode() const {
 #ifdef __EMSCRIPTEN__
         return EM_ASM_INT({try {return "system light dark".split(" ").indexOf(localStorage.getItem('freeflight-theme') || 'system');}catch{return 0;}});
@@ -20,13 +28,10 @@ public:
         return 0;
 #endif
     }
-    Q_INVOKABLE bool systemDark() const {
-#ifdef __EMSCRIPTEN__
-        return EM_ASM_INT({return matchMedia('(prefers-color-scheme: dark)').matches;});
-#else
-        return false;
-#endif
+    bool systemDark() const {
+        return QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
     }
+
     Q_INVOKABLE void setTheme(int mode) {
 #ifdef __EMSCRIPTEN__
         EM_ASM({window.freeflightTheme?.("system light dark".split(" ")[$0]);}, mode);
@@ -38,7 +43,11 @@ public:
         EM_ASM({window.freeflightDocs?.open(UTF8ToString($0));}, value.constData());
 #endif
     }
+
+signals:
+    void systemDarkChanged();
 };
+
 int main(int argc, char* argv[]) {
     QGuiApplication app(argc, argv);
     const auto fontId = QFontDatabase::addApplicationFont(":/fonts/InterVariable.ttf");

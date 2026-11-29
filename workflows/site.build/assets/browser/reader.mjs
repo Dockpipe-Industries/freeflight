@@ -4,8 +4,11 @@ import hljs from 'highlight.js/lib/common';
 import bundle from './documents.json';
 const escape = text => String(text).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const scheme = matchMedia('(prefers-color-scheme: dark)');
+const themeSelector = document.getElementById('theme-selector');
 window.freeflightTheme = mode => {
   if (!['system','light','dark'].includes(mode)) mode='system';
+  if (themeSelector)
+    themeSelector.value = mode;
   try { localStorage.setItem('freeflight-theme', mode); } catch {}
   document.documentElement.dataset.theme = mode==='dark'||mode==='system'&&scheme.matches?'dark':'light';
 };

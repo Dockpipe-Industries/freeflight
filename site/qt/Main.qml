@@ -9,7 +9,7 @@ ApplicationWindow {
     title: "FreeFlight — Code intelligence. No subscriptions. No nonsense."
     property int selectedPage: 0
     property int themeMode: Math.max(0, siteBridge.themeMode())
-    readonly property bool dark: themeMode === 2 || (themeMode === 0 && siteBridge.systemDark())
+    readonly property bool dark: themeMode === 2 || (themeMode === 0 && siteBridge.systemDark)
     readonly property bool compact: width < 760
     readonly property color ink: dark ? "#edf4ff" : "#152c49"
     readonly property color bodyInk: dark ? "#afc2dc" : "#47617e"
@@ -24,11 +24,29 @@ ApplicationWindow {
     onThemeModeChanged: siteBridge.setTheme(themeMode)
 
     component Action: Button {
+        id: action
         property bool primary: false
         implicitHeight: 46
         leftPadding: 18; rightPadding: 18
         contentItem: Text { text: parent.text; color: parent.primary ? "#ffffff" : window.ink; font.pixelSize: 14; font.weight: Font.Medium; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-        background: Rectangle { radius: 7; color: parent.primary ? (parent.down ? "#174c96" : "#2165c5") : (parent.hovered ? window.surface : "transparent"); border.width: parent.primary ? 0 : 1; border.color: parent.activeFocus ? window.accent : window.line }
+        background: Rectangle {
+            radius: 7
+            color: {
+                if (action.primary)
+                    return action.down ? "#174c96" : "#2165c5"
+                return action.hovered ? window.surface : "transparent"
+            }
+            border.width: {
+                if (action.primary)
+                    return action.activeFocus ? 2 : 0
+                return 1
+            }
+            border.color: {
+                if (action.primary)
+                    return "#ffffff"
+                return action.activeFocus ? window.accent : window.line
+            }
+        }
     }
     function navigate(index) {
         if (index === 2) { siteBridge.documents(); return }

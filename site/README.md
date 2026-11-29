@@ -67,8 +67,10 @@ redistribution bundle before public deployment.
 
 ## Rebuilding without DockPipe
 
-From the relink-source archive's root, with Python3, Git, CMake3.25+, a C++23 host
-compiler and standard build tools available, run the same underlying tools directly:
+From the relink-source archive's root, run the same underlying tools directly.
+The rebuild requires Python 3, Git, CMake 3.25+, a C++23 host compiler, and
+standard build tools. Put Node.js 24 and npm on `PATH` so the documentation
+reader can install its locked dependencies and build its browser bundle.
 
 ```sh
 python3 workflows/site.toolchain/assets/provision.py

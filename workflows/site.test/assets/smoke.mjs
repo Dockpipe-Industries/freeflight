@@ -28,6 +28,29 @@ async function captureWorkflowPanel(page, width) {
  if (glyphPixels < 500) throw Error('Workflow panel text disappeared during Qt rendering');
  return screenshot;
 }
+async function waitForQtBackground(page, expected) {
+ const deadline = Date.now() + 5000;
+ let color;
+ do {
+  const screenshot = await page.screenshot({clip: {x: 8, y: 160, width: 1, height: 1}});
+  color = await page.evaluate(async encoded => {
+   const response = await fetch('data:image/png;base64,' + encoded);
+   const image = await createImageBitmap(await response.blob());
+   const canvas = document.createElement('canvas');
+   canvas.width = 1;
+   canvas.height = 1;
+   const context = canvas.getContext('2d');
+   context.drawImage(image, 0, 0);
+   image.close();
+   return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3)).join(',');
+  }, screenshot.toString('base64'));
+  if (color === expected)
+   return;
+  await page.waitForTimeout(50);
+ } while (Date.now() < deadline);
+ throw Error(`Qt palette background was ${color}, expected ${expected}`);
+}
+
 try{
  const robots=await(await fetch(url+'/robots.txt')).text();
  if(receipt.environment==='staging' && !robots.includes('Disallow: /'))throw Error('Staging indexing');
@@ -81,15 +104,31 @@ try{
     const popupPromise=page.waitForEvent('popup');await page.mouse.click(417,900);const popup=await popupPromise;
     await popup.waitForURL(company);await popup.close();
   }
+  await page.evaluate(() => freeflightTheme('dark'));
   await page.goto(url+'/review.html');
+  const fallbackTheme = page.getByRole('combobox', {name: 'Color theme'});
+  if (await fallbackTheme.inputValue() !== 'dark')
+   throw Error('HTML theme selector did not restore the saved mode');
+  await fallbackTheme.selectOption('system');
+  await page.waitForFunction(() => localStorage.getItem('freeflight-theme') === 'system' &&
+                                  document.documentElement.dataset.theme === 'light');
   if(await page.locator('section[id]').count()!==6)throw Error('Accessible sections');
   if(await page.locator('a').filter({hasText:'Company'}).getAttribute('href')!==company)throw Error('Environment Company link');
   if(/tglider|glider/i.test(await page.locator('body').innerText()))throw Error('Unrelated product copy');
   if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error('Horizontal overflow');
   evidence.push({name,width,height,themes:['light','dark'],docs:7,company,copy:true,history:true});await context.close();
  }
- // Verify system preference without a persisted override.
- const system=await browser.newContext({colorScheme:'dark'});const p=await system.newPage();await p.goto(url);await p.waitForFunction(()=>document.documentElement.dataset.theme==='dark');await system.close();
+ // Verify that the running Qt canvas follows changes to the system preference.
+ const system = await browser.newContext({colorScheme: 'dark', viewport: {width: 1440, height: 1000}});
+ const systemPage = await system.newPage();
+ await systemPage.goto(url, {waitUntil: 'networkidle'});
+ await systemPage.waitForFunction(() => !document.getElementById('loading'), null, {timeout: 60000});
+ await waitForQtBackground(systemPage, '12,27,46');
+ await systemPage.emulateMedia({colorScheme: 'light'});
+ await waitForQtBackground(systemPage, '241,247,253');
+ await systemPage.emulateMedia({colorScheme: 'dark'});
+ await waitForQtBackground(systemPage, '12,27,46');
+ await system.close();
  if(errors.length)throw Error(errors.join('\n'));
  await writeFile(output+'/verification.json',JSON.stringify({environment:receipt.environment,sourceCommit:receipt.sourceCommit,evidence,errors},null,2));
  console.log('Desktop/mobile light/dark, persistence, source docs, search, history, copy and Company destinations passed.');

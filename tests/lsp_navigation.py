@@ -106,32 +106,50 @@ class LanguageNavigation(unittest.TestCase):
     @unittest.skipUnless(CLANGD, "Set FREEFLIGHT_CLANGD to the pinned clangd executable")
     def test_cpp_cross_translation_unit_index(self):
         language = "cpp"
-        (self.root / "api.hpp").write_text("int target(int value);\n", encoding="utf-8")
-        (self.root / "lib.cpp").write_text('#include "api.hpp"\nint target(int value) { return value; }\n',
+        include = self.root / "include" / "project"
+        include.mkdir(parents=True)
+        (include / "api.hpp").write_text("int target(int value);\n", encoding="utf-8")
+        adapter = '#include <project/api.hpp>\ninline int adapt() { return target(42); }\n'
+        (self.root / "adapter.hpp").write_text(adapter, encoding="utf-8")
+        (self.root / "lib.cpp").write_text('#include <project/api.hpp>\nint target(int value) { return value; }\n',
                                            encoding="utf-8")
-        (self.root / "app.cpp").write_text('#include "api.hpp"\nint main() { return target(42); }\n',
+        (self.root / "app.cpp").write_text('#include "adapter.hpp"\nint main() { return target(adapt()); }\n',
                                            encoding="utf-8")
+        outside = self.directory / "outside.hpp"
+        outside.write_text(adapter, encoding="utf-8")
         database = self.directory / "compile_commands.json"
         compiler = "/compiler-is-not-launched/c++"
         database.write_text(json.dumps([
             {"directory": str(self.root), "file": str(file),
-             "arguments": [compiler, "-std=c++17", "-c", str(file)]}
+             "arguments": [compiler, "-std=c++17", "-I", "include", "-c", str(file)]}
             for file in sorted(self.root.glob("*.cpp"))
         ]), encoding="utf-8")
         argv = command(language, CLANGD, database, self.directory / "cache")
         with server(self.directory, [self.root], [self.root], argv, language) as client:
             capability(client, self.root, language, "compilation-database")
+            line, character = anchor(self.root, "adapter.hpp", "return target(", "target")
+            header_call = position(self.root, "adapter.hpp", line, character)
+            self.assertEqual(query(client, self.root, language, "definition",
+                                   **{**header_call, "format": "positions"}),
+                             locations({"file": "lib.cpp", "line": 1, "character": 4}))
+
             lookup = query(client, self.root, language, "workspaceSymbols", query="target", format="citations")
             self.assertEqual(lookup, locations({"name": "target", "location": "lib.cpp:2"}))
             self.assertEqual(query(client, self.root, language, "definition",
                                    **position(self.root, "app.cpp", 1, 21)), locations("lib.cpp:2"))
-            self.assertEqual(query(client, self.root, language, "references",
-                                   **position(self.root, "lib.cpp", 1, 5)), locations("app.cpp:2"))
-            denied = client.tool("semantic.query", root=str(self.root), language=language, operation="references",
-                                 arguments={**position(self.root, "lib.cpp", 1, 5), "scope": ".."})
+            declaration = position(self.root, "lib.cpp", 1, 5)
+            references = query(client, self.root, language, "references", **declaration)
+            self.assertCountEqual(references["items"], ["adapter.hpp:2", "app.cpp:2"])
+            self.assertFalse(references["truncated"])
+
+            denied_file = client.tool("semantic.query", root=str(self.root), language=language,
+                                      operation="definition", arguments={**header_call, "file": str(outside)})
+            self.assertTrue(denied_file["isError"], denied_file)
+            self.assertIn("outside startup-authorized workspace roots", json.dumps(denied_file))
+            denied = client.tool("semantic.query", root=str(self.root), language=language,
+                                 operation="references", arguments={**declaration, "scope": ".."})
             self.assertIn("lsp_invalid_query", json.dumps(denied))
-            self.assertEqual(query(client, self.root, language, "references",
-                                   **position(self.root, "lib.cpp", 1, 5)), locations("app.cpp:2"))
+            self.assertEqual(query(client, self.root, language, "references", **declaration), references)
         self.assertFalse((self.root / ".cache").exists())
 
     @unittest.skipUnless(PIPE_SERVER and PIPE_COMPILER, "Set both PipeLang tool paths")

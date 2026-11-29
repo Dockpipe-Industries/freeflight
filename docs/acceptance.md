@@ -90,6 +90,14 @@ at this snapshot. These records are historical evidence, not a live release feed
 - [ ] Advertise only verified engine capabilities; mature additional LSP adapters evaluated.
 - [x] Public Glider/TGlider capability comparison; legally independent implementation.
 
+Local C++ navigation evidence (2026-11-29, Linux x86-64, clangd 20.1.8)
+covers an exact definition from a header with compile flags supplied by an
+including translation unit, workspace symbols, cross-file references, and
+startup authorization for file queries. The PipeLang JSON adapter repro
+resolved both implementation definitions with its GCC toolchain pinned in
+the navigation database. See the [task log](task-log.md#2026-11-29-c-header-definition-lookup)
+for the raw clangd comparison and validation scope.
+
 ## D — Distribution
 - [x] Verified prebuilt standalone installation with provisioned internal runtimes.
 - [ ] Official MCP Registry metadata/publication verified against real standalone artifact.

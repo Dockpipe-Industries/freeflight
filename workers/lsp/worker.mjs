@@ -145,7 +145,9 @@ class Workspace {
         result = await this.#client.request(`textDocument/${method}`, point);
         if ((!result || (Array.isArray(result) && result.length === 0)) &&
             this.#missingHeaders.has(point.textDocument.uri))
-          throw failure("lsp_index_failed", "clangd could not resolve headers for this file. Check the include paths in compile_commands.json");
+          throw failure("lsp_index_failed",
+            "clangd could not resolve headers for this file. " +
+            "Check project and system include paths and compiler toolchain selection in compile_commands.json");
       }
     } catch (error) {
       throw error.code ? error : failure("lsp_query_failed", error.message);

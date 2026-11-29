@@ -884,6 +884,24 @@ five seconds without repeating any mutation. Both outcomes remain mandatory.
 Publication of this test-only correction is pending explicit approval; no new
 qualification result is claimed.
 
+## 2026-10-21 — Local design and documentation correction
+
+- Replaced the flat green landing renderer with independently authored structured
+  QML, light-blue/dark-blue palettes, persistent theme selection, platform download
+  cards and source-backed guide navigation. Removed unsolicited competitor copy.
+- Inspected Cloud's bounded docs importer and semantic reader pattern. FreeFlight
+  imports seven maintained public guides with revision/hash provenance, sanitizes
+  Markdown, and supports search, navigation/history and code copying. No private
+  reference source or product claims were copied into the public repository.
+- Verified Cloud's /#company route; Company destinations are selected at build
+  time for staging and production. Preserved receiver, publication and access machinery.
+- Built both environment variants locally. Desktop/mobile light/dark rendering,
+  theme persistence, source-guide integrity, contrast, docs search/history/copy,
+  fallback content and Company links passed DockPipe site.test. Review screenshots
+  are generated locally; this correction has not been deployed or merged.
+- M6 review preview is loopback-only. A dedicated draft PR is the review boundary;
+  production and master remain untouched.
+
 ## 2026-10-21 — RC2 warm trusted-query investigation on isolated M6 checkout
 
 Pinned c2a55dde; confirmed repeated whole-graph ancestor checks before snapshot
@@ -1626,3 +1644,98 @@ serving Dockerfile passed health, asset byte and staging robots header checks
 as UID 101 with a read-only root filesystem. Trivy 0.76.0 found zero high or
 critical vulnerabilities in that saved test image. Hosted CI qualifies both
 actual Qt/Wasm site images separately.
+
+## 2026-11-29 C++ header definition lookup
+
+On Pop!_OS 22.04 x86-64 with clangd 20.1.8, the PipeLang JSON adapter
+definition queries returned `lsp_index_failed`. Raw clangd returned empty
+definitions and reported missing `<cstddef>` with both the original and cached
+compilation databases. The six compile records were identical. A verbose
+`clangd --check` showed valid project include flags and the same GCC 12
+selection for the inferred header command and the including source's direct
+command. The host's C++ standard headers belonged to GCC 11.
+
+An operator-supplied navigation database with
+`--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/11` restored both definitions
+in raw clangd and FreeFlight. The returned implementation locations were
+`DocumentWriter.cpp:307` and `Reader.cpp:699`. The FreeFlight worker also
+returned both adapter symbols and their source references and rejected an
+out-of-workspace definition request. Compiler probing remained disabled.
+FreeFlight's missing-header error now points to system include paths and
+toolchain selection alongside project include paths.
+
+The `integration.lsp` C++ fixture tests an exact definition from a header
+omitted from the database. The including translation unit supplies a
+relative include path, and the fixture also checks workspace symbols,
+header and source references, and rejection of external files and scopes.
+Both C++ tests and the startup trust check passed through the prebuilt local
+core. In the run with all backends configured, Pyright and PipeLang exited
+during initialization. `core.build` was blocked by host CMake 3.22.1
+because the repository requires 3.25 or later.
+
+## 2026-11-29 Dependabot consolidation and site CI
+
+FreeFlight PR #58 includes the pinned CodeQL, setup-python, and setup-dotnet
+action updates from #49, #50, and #51. It also includes the Roslyn 5.12.0,
+Microsoft.Build.Framework 18.7.1, StringTools 18.12.2, and cryptography 11.0.0
+updates from #52, #53, and #55 with one regenerated NuGet lockfile. Locked
+build, safe-source and trusted-project tests, and dependency audit passed on
+Linux x86-64 with the repository's pinned .NET 11 RC2 SDK. The audit found
+zero NuGet or npm vulnerabilities in the checked graphs.
+
+The TypeScript 7.0.2 update from #6 still fails 28 of 34 worker tests on
+Linux x86-64. The worker uses the classic JavaScript Language Service API,
+including `ts.sys`. The consolidation retains TypeScript 6.0.3.
+
+Both hosted Qt WebAssembly site jobs failed at `apk add` because the
+Alpine 3.24 index no longer offered libexpat 2.10.0-r0. The existing
+digest-pinned nginx image built with the signed libexpat 2.11.0-r0.
+The next hosted runs reached the image audit and each environment reported
+seven high findings against the base image's libxml2. Pinning the signed
+libxml2 2.13.9-r5 fixed all seven ranges. The rebuilt Linux x86-64 image
+with an HTML fixture passed nginx validation under UID 101 and the pinned
+Trivy 0.76.0 high and critical scan with zero findings. Hosted Qt WebAssembly
+and platform qualification remain pending.
+
+## 2026-11-29 Site redesign conflict resolution
+
+Reconciled the site redesign review branch with `dev`, preserving both sets
+of acceptance and task-log entries. The site tests now apply the
+competitor-copy assertion to the landing renderer and HTML fallback. The
+allowlisted guides retain exact source and hash checks, including links to
+the repository's public comparison evidence.
+
+On Linux x86-64 the three source-document cases passed. The reader built
+from its locked browser dependencies and included the seven source guides
+and renderer notices. The dependency audit found one low-severity DOMPurify
+advisory group and zero high or critical findings. Full Qt WebAssembly and
+browser smoke tests were not rerun locally for this conflict resolution.
+
+## 2026-11-29 Integration pull request routing
+
+PR #41 skipped native and site qualification because the promotion check
+classified its feature branch as a Dependabot exception and rejected the
+27-file diff. Dependabot version updates already target `dev` for Actions, npm,
+and NuGet on the default branch.
+
+The promotion check now validates source branches only for staging and
+production. Local tests cover `dev` requests from feature, shared development,
+Dependabot, and fork branches, plus same-repository promotion requirements for
+staging and production. The revised check also passed with PR #41's GitHub
+payload. GitHub rulesets, CI job requirements, and release artifact provenance
+retain their existing configuration.
+
+## 2026-11-29 Site and release review fixes
+
+The HTML fallback restores its visible theme selection from validated storage.
+Qt uses the WebAssembly platform's notifying color-scheme property in System
+mode, and focused primary controls show a white outline. The standalone site
+rebuild guide lists Node.js and npm. A local pinned-Chromium check exercised
+fallback restoration, system changes, explicit overrides, and invalid stored
+values. The hosted browser smoke test now checks live Qt palette changes.
+
+Release qualification selects matching successful CI and CodeQL push runs on
+`dev`. Staging and production still require same-repository promotion PRs,
+commit ancestry, identical trees and verified artifacts. The local
+`release.policy` workflow passed all 91 fixture tests, including selection of
+the exact qualifying `dev` run. No hosted release or deployment was exercised.

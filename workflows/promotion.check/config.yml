@@ -1,5 +1,5 @@
 name: promotion.check
-description: Validate branch promotion and narrowly scoped authentic Dependabot proposals.
+description: Validate the source branches for staging and production promotion.
 vault: none
 docker_preflight: false
 steps:

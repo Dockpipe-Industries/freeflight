@@ -121,14 +121,55 @@ class GitHubApiTests(unittest.TestCase):
         self.assertNotIn('merge_commit_sha', pull)
         self.assertNotEqual(evidence[0]['merge_commit_sha'], pull['head']['sha'])
 
+    def test_select_uses_successful_dev_push_with_exact_tree_and_ancestry(self):
+        target = 'd' * 40
+        matching = 'a' * 40
+        wrong_tree = 'b' * 40
+        unrelated = 'c' * 40
+
+        def qualification(sha, run_id):
+            return {
+                'id': run_id,
+                'path': '.github/workflows/ci.yml',
+                'repository': {'full_name': api.REPO},
+                'head_repository': {'full_name': api.REPO},
+                'head_branch': 'dev',
+                'head_sha': sha,
+                'event': 'push',
+                'status': 'completed',
+                'conclusion': 'success',
+            }
+
+        def read_tree(command, **kwargs):
+            commit = command[-1].split('^')[0]
+            return 'other tree' if commit == wrong_tree else 'target tree'
+
+        def check_ancestor(command, **kwargs):
+            return Mock(returncode=int(command[-2] == unrelated))
+
+        index = {'workflow_runs': [qualification(wrong_tree, 1),
+                                   qualification(unrelated, 2), qualification(matching, 3)]}
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / 'environment'
+            with (patch.object(api, 'release_context', return_value=('staging', 'staging')),
+                  patch.object(api, 'request', side_effect=[{'object': {'sha': target}}, index]) as request,
+                  patch.object(api.subprocess, 'check_output', side_effect=read_tree),
+                  patch.object(api.subprocess, 'run', side_effect=check_ancestor),
+                  patch.dict(api.os.environ, {'GITHUB_SHA': target, 'GITHUB_ENV': str(output)})):
+                api.select()
+            self.assertEqual(output.read_text(), 'QUALIFICATION_RUN=3\n')
+        self.assertIn('branch=dev&event=push', request.call_args_list[1].args[0])
+
     def test_promotion_ignores_unmerged_foreign_deleted_and_unrelated_heads(self):
         pull, _ = self.promotion_fixture()
-        variants = [copy.deepcopy(pull) for _ in range(5)]
+        variants = [copy.deepcopy(pull) for _ in range(6)]
         variants[0]['merged_at'] = None
         variants[1]['head']['repo']['full_name'] = 'elsewhere/freeflight'
         variants[2]['base']['repo']['full_name'] = 'elsewhere/freeflight'
         variants[3]['head']['repo'] = None
         variants[4]['head']['ref'] = 'feature/unrelated'
+        variants[5]['base']['ref'] = 'dev'
+        variants[5]['head']['ref'] = 'js/dev'
         with patch.object(api, 'request') as request:
             self.assertEqual(api.promotion_evidence(variants), [])
             request.assert_not_called()

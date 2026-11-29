@@ -37,21 +37,21 @@ class ReleasePolicy(unittest.TestCase):
         self.assertEqual(platforms("staging")["preview-ubuntu-22.04-linux-x64"], "linux-x64")
         self.assertNotIn("native-ubuntu-24.04", platforms("staging"))
 
-    def test_staging_requires_both_promotions_but_not_master(self):
-        self.assertEqual(check_promotion(self.source, "c" * 40, self.pulls[:2],
-                                         lambda a, b: a <= b, lambda sha: "e" * 40, "staging"), [1, 2])
+    def test_staging_requires_only_dev_promotion(self):
+        self.assertEqual(check_promotion(self.source, "c" * 40, self.pulls[:1],
+                                         lambda a, b: a <= b, lambda sha: "e" * 40, "staging"), [1])
         with self.assertRaises(ValueError):
-            check_promotion(self.source, "c" * 40, self.pulls[1:2],
+            check_promotion(self.source, "c" * 40, self.pulls[1:],
                             lambda a, b: a <= b, lambda sha: "e" * 40, "staging")
 
     def setUp(self):
         self.run = {'repository': {'full_name': REPO}, 'head_repository': {'full_name': REPO},
-                    'path': '.github/workflows/ci.yml', 'event': 'push', 'head_branch': 'js/dev',
-                    'status': 'completed', 'conclusion': 'success', 'head_sha': 'a' * 40}
-        self.source, self.master = 'a' * 40, 'd' * 40
+                    'path': '.github/workflows/ci.yml', 'event': 'push', 'head_branch': 'dev',
+                    'status': 'completed', 'conclusion': 'success', 'head_sha': 'b' * 40}
+        self.source, self.master = 'b' * 40, 'd' * 40
         self.pulls = []
         for n, (base, head, before, after) in enumerate([
-                ('dev', 'js/dev', 'a', 'b'), ('staging', 'dev', 'b', 'c'), ('master', 'staging', 'c', 'd')], 1):
+                ('staging', 'dev', 'b', 'c'), ('master', 'staging', 'c', 'd')], 1):
             self.pulls.append({'number': n, 'merged_at': '2026-10-19', 'merge_commit_sha': after * 40,
                                'base': {'ref': base, 'repo': {'full_name': REPO}},
                                'head': {'ref': head, 'sha': before * 40, 'repo': {'full_name': REPO}}})
@@ -68,7 +68,7 @@ class ReleasePolicy(unittest.TestCase):
             check_run(self.run, self.run['path'], 'f' * 40)
 
     def test_invalid_run_ref_event_state_source(self):
-        for field, value in [('event', 'pull_request'), ('head_branch', 'master'),
+        for field, value in [('event', 'pull_request'), ('head_branch', 'master'), ('head_branch', 'js/dev'),
                              ('status', 'in_progress'), ('conclusion', 'failure'),
                              ('path', '.github/workflows/other.yml'), ('head_sha', 'invalid'),
                              ('head_repository', {'full_name': 'attacker/freeflight'})]:
@@ -79,10 +79,10 @@ class ReleasePolicy(unittest.TestCase):
                     check_run(run, '.github/workflows/ci.yml')
 
     def test_complete_promotion_chain(self):
-        self.assertEqual(self.promotion(), [1, 2, 3])
+        self.assertEqual(self.promotion(), [1, 2])
 
     def test_missing_and_unmerged_promotions(self):
-        for index in range(3):
+        for index in range(len(self.pulls)):
             with self.assertRaises(ValueError):
                 self.promotion(self.pulls[:index] + self.pulls[index + 1:])
             pulls = copy.deepcopy(self.pulls)

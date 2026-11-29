@@ -1671,7 +1671,10 @@ including `ts.sys`. The consolidation retains TypeScript 6.0.3.
 
 Both hosted Qt WebAssembly site jobs failed at `apk add` because the
 Alpine 3.24 index no longer offered libexpat 2.10.0-r0. The existing
-digest-pinned nginx image built locally with the signed libexpat 2.11.0-r0
-and all other package pins intact. A disposable HTML fixture verified
-the nginx configuration and packaged content under UID 101 on a read-only
-filesystem. Hosted Qt WebAssembly and platform qualification remain pending.
+digest-pinned nginx image built with the signed libexpat 2.11.0-r0.
+The next hosted runs reached the image audit and each environment reported
+seven high findings against the base image's libxml2. Pinning the signed
+libxml2 2.13.9-r5 fixed all seven ranges. The rebuilt Linux x86-64 image
+with an HTML fixture passed nginx validation under UID 101 and the pinned
+Trivy 0.76.0 high and critical scan with zero findings. Hosted Qt WebAssembly
+and platform qualification remain pending.

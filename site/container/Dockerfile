@@ -8,6 +8,7 @@ RUN apk add --no-cache \
     curl=8.23.0-r0 \
     libcurl=8.23.0-r0 \
     libexpat=2.11.0-r0 \
+    libxml2=2.13.9-r5 \
     libxslt=1.1.43-r4 \
     musl=1.2.6-r3 \
     musl-utils=1.2.6-r3 \

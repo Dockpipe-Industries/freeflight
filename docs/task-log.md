@@ -1654,3 +1654,24 @@ Both C++ tests and the startup trust check passed through the prebuilt local
 core. In the run with all backends configured, Pyright and PipeLang exited
 during initialization. `core.build` was blocked by host CMake 3.22.1
 because the repository requires 3.25 or later.
+
+## 2026-11-29 Dependabot consolidation and site CI
+
+FreeFlight PR #58 includes the pinned CodeQL, setup-python, and setup-dotnet
+action updates from #49, #50, and #51. It also includes the Roslyn 5.12.0,
+Microsoft.Build.Framework 18.7.1, StringTools 18.12.2, and cryptography 11.0.0
+updates from #52, #53, and #55 with one regenerated NuGet lockfile. Locked
+build, safe-source and trusted-project tests, and dependency audit passed on
+Linux x86-64 with the repository's pinned .NET 11 RC2 SDK. The audit found
+zero NuGet or npm vulnerabilities in the checked graphs.
+
+The TypeScript 7.0.2 update from #6 still fails 28 of 34 worker tests on
+Linux x86-64. The worker uses the classic JavaScript Language Service API,
+including `ts.sys`. The consolidation retains TypeScript 6.0.3.
+
+Both hosted Qt WebAssembly site jobs failed at `apk add` because the
+Alpine 3.24 index no longer offered libexpat 2.10.0-r0. The existing
+digest-pinned nginx image built locally with the signed libexpat 2.11.0-r0
+and all other package pins intact. A disposable HTML fixture verified
+the nginx configuration and packaged content under UID 101 on a read-only
+filesystem. Hosted Qt WebAssembly and platform qualification remain pending.

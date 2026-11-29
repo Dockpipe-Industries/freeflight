@@ -1,6 +1,6 @@
 # Internal Roslyn worker
 
-This internal .NET 11 RC2 worker uses Microsoft.CodeAnalysis.CSharp.Workspaces 5.9.0
+This internal .NET 11 RC2 worker uses Microsoft.CodeAnalysis.CSharp.Workspaces 5.12.0
 (MIT). Its pinned transitive dependencies are recorded in `packages.lock.json`.
 The repository pins SDK 11.0.100-rc.2.26504.105 in `global.json` with prerelease selection explicitly enabled. The lockfile includes
 osx-arm64, osx-x64, linux-x64, linux-arm64 and win-x64 restore graphs; this is not
@@ -125,11 +125,13 @@ appropriately limited OS permissions and environment. Do not expose this mode to
 untrusted remote users. A 60-second request cancellation is best effort for the
 MSBuild host; process supervision remains the final timeout boundary.
 
-Trusted mode uses Microsoft.CodeAnalysis.Workspaces.MSBuild 5.9.0 and
-Microsoft.Build.Locator 1.11.2. MSBuild references are pinned to 17.14.28 with runtime
-assets excluded; Locator selects the operator's installed SDK. Explicit crypto
-10.0.13 pins replace vulnerable transitive versions. Dependency vulnerability checks on FreeFlight itself remain strict. Trusted
-workspace load warnings are preserved separately as described below. The trusted mode requires a compatible .NET SDK and the repository's
+Trusted mode uses Microsoft.CodeAnalysis.Workspaces.MSBuild 5.12.0 and
+Microsoft.Build.Locator 1.11.2. The worker excludes MSBuild runtime assets
+and Locator selects the operator's installed SDK. The compile references
+use Microsoft.Build.Framework 18.7.1 and the other Microsoft.Build
+packages at 17.14.28. The worker pins Pkcs and Xml to 11.0.0, and excludes
+StringTools 18.12.2 from runtime assets. Dependency vulnerability checks
+on FreeFlight itself remain strict. Trusted workspace load warnings are preserved separately as described below. The trusted mode requires a compatible .NET SDK and the repository's
 necessary targeting packs/workloads. The standalone bundle remains SDK-free for
 safe-source mode; it does not contain a complete SDK for trusted evaluation.
 
@@ -223,9 +225,9 @@ legacy solutions still require separate evidence. Intermediate versions 4.7.1
 and 4.7.2 are not directly tested by this representative matrix. MSBuild evaluation
 can execute repository code; explicit trust is mandatory and this is not a sandbox.
 
-The coordinated dependency update pins both Roslyn workspace packages to 5.9.0
-and MSBuild.Locator to 1.11.2. Microsoft.NET.StringTools 18.11.0 is explicitly
-excluded from runtime assets and private to the worker project to honor Locator's
+The original qualification used both Roslyn workspace packages at 5.9.0
+and MSBuild.Locator 1.11.2. Microsoft.NET.StringTools 18.11.0 was
+excluded from runtime assets and kept private to the worker project to honor Locator's
 assembly-loading guard. Do not suppress that guard or mix Roslyn workspace versions.
 All changed package metadata declares MIT; preserve distribution notices.
 
@@ -275,9 +277,9 @@ regression asset. Explicit fixture restore is test setup, never server behavior.
 The worker runtime is independent of the frameworks in analyzed projects. The
 self-contained worker targets net11.0; its SDK is pinned to
 11.0.100-rc.2.26504.105. This is an explicitly selected release candidate, not GA.
-StringTools 18.11.0 is now supported by the worker target; its runtime exclusion
-and Locator guard remain. MSBuild compile references remain 17.14.28 with runtime
-assets excluded; the installed SDK supplies evaluated MSBuild. No support warning
+This target added support for StringTools 18.11.0 during the RC2 qualification.
+The runtime exclusion and Locator guard apply to the current pin as well.
+The installed SDK supplies evaluated MSBuild. No support warning
 is suppressed. net8/net10 fixtures retain their original targets.
 
 Roslyn 5.9.0 includes both BuildHost-netcore and BuildHost-net472. SDK-style

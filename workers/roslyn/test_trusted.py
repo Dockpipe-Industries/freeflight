@@ -47,6 +47,7 @@ with tempfile.TemporaryDirectory(prefix="trusted-roslyn-", dir=repo / "bin/.loca
     try:
         assert call("capabilities")["result"]["fidelity"] == "trusted-msbuild"
         opened = call("open", root=str(root), project="App/App.csproj")
+        assert "result" in opened, opened
         assert opened["result"]["projects"] == 2, opened
         # Initial project documents use inert placeholders; every source must have
         # its guarded snapshot installed before the following cross-project queries.
@@ -70,13 +71,16 @@ with tempfile.TemporaryDirectory(prefix="trusted-roslyn-", dir=repo / "bin/.loca
             {"code": "NU1603", "level": "Warning", "message": "Fixture depends on Example (>= 1.0.0) but Example 1.0.0 was not found. Example 1.0.1 was resolved instead."},
             {"code": "NU1903", "level": "Warning", "message": "Package Example 1.0.1 has a known high severity vulnerability, https://example.invalid/advisory"},
             {"code": "NU1701", "level": "Warning", "message": "Package Example was restored using .NETFramework instead of net10.0. This package may not be fully compatible with your project."},
+            {"code": "NU1510", "level": "Warning", "message": "PackageReference Example will not be pruned. This package is automatically available and does not need to be referenced explicitly. Remove the PackageReference item."},
         ]
         def set_logs(logs):
             data = json.loads(original_assets)
             data["logs"] = [{**entry, "libraryId": "Example", "targetGraphs": ["net10.0"]} for entry in logs]
             assets.write_text(json.dumps(data))
         set_logs(warning_logs)
-        opened = call("open", root=str(root), project="App/App.csproj")["result"]
+        response = call("open", root=str(root), project="App/App.csproj")
+        assert "result" in response, response
+        opened = response["result"]
         assert opened["selectedProject"].replace("\\", "/") == "App/App.csproj", opened
         assert opened["degradedFidelity"] is True, opened
         warnings = opened["loadWarnings"]
@@ -102,10 +106,11 @@ with tempfile.TemporaryDirectory(prefix="trusted-roslyn-", dir=repo / "bin/.loca
         rejected = call("open", root=str(root), project="App/App.csproj")["error"]
         assert rejected["code"] == "project_load_failed", rejected
         # The same warning-looking text with Error severity must remain fatal.
-        set_logs([{**warning_logs[0], "level": "Error"}])
-        rejected = call("open", root=str(root), project="App/App.csproj")["error"]
-        assert rejected["code"] == "project_load_failed", rejected
-        assert "NU1603" in json.dumps(rejected) and "Error" in json.dumps(rejected), rejected
+        for warning in (warning_logs[0], warning_logs[-1]):
+            set_logs([{**warning, "level": "Error"}])
+            rejected = call("open", root=str(root), project="App/App.csproj")["error"]
+            assert rejected["code"] == "project_load_failed", rejected
+            assert warning["code"] in json.dumps(rejected) and "Error" in json.dumps(rejected), rejected
         assets.write_text(original_assets)
         # A genuine design-time MSBuild error cannot be waved through simply
         # because project objects were still returned by MSBuildWorkspace.
@@ -127,11 +132,13 @@ with tempfile.TemporaryDirectory(prefix="trusted-roslyn-", dir=repo / "bin/.loca
         assets.write_text(original_assets)
         # MSBuild can promote a persisted Warning to a genuine Error according
         # to operator project policy. The original assets severity cannot override it.
-        set_logs([warning_logs[1]])
-        project.write_text(original_project.replace("</PropertyGroup>", "<MSBuildWarningsAsErrors>NU1903</MSBuildWarningsAsErrors></PropertyGroup>"))
-        rejected = call("open", root=str(root), project="App/App.csproj")["error"]
-        assert rejected["code"] == "project_load_failed", rejected
-        assert warning_logs[1]["message"] in json.dumps(rejected), rejected
+        for warning in (warning_logs[1], warning_logs[-1]):
+            set_logs([warning])
+            policy = f'<MSBuildWarningsAsErrors>{warning["code"]}</MSBuildWarningsAsErrors></PropertyGroup>'
+            project.write_text(original_project.replace("</PropertyGroup>", policy))
+            rejected = call("open", root=str(root), project="App/App.csproj")["error"]
+            assert rejected["code"] == "project_load_failed", rejected
+            assert warning["message"] in json.dumps(rejected), rejected
         project.write_text(original_project)
         assets.write_text(original_assets)
         # Removing real restore evidence justifies restore guidance; no restore
@@ -174,6 +181,65 @@ with tempfile.TemporaryDirectory(prefix="trusted-roslyn-", dir=repo / "bin/.loca
         assert rejected["code"] == "project_load_failed", rejected
         empty_solution.unlink()
         assert "result" in call("open", root=str(root), project="source/Architecture.sln")
+        # Exercise multi-partition admission in native and packaged CI, not only
+        # the optional performance workflow. These inert members stay in scope.
+        padding = root / "Lib/Padding"
+        padding.mkdir()
+        for index in range(256):
+            (padding / f"Member{index}.cs").write_text(f"class Padding{index} {{}}")
+        enlarged = call("open", root=str(root), project="source/Architecture.sln")
+        assert enlarged["result"]["files"] == 258, enlarged
+        # Metadata prevalidation must not reorder a later missing input ahead of
+        # an earlier resource violation. Recovery also verifies no partial state.
+        limit = 4 * 1024 * 1024
+        assert "result" in call("open", root=str(root), project="App/App.csproj", resources={"maxFileBytes": limit})
+        early = root / "App/Consumer.cs"
+        late = root / "Lib/Widget.cs"
+        early.write_bytes(b" " * (limit + 1))
+        late.unlink()
+        try:
+            rejected = call("symbols", file="App/Consumer.cs")["error"]
+            assert rejected["code"] == "resource_limit_exceeded" and rejected["resource"] == "maxFileBytes", rejected
+            assert rejected["path"].replace("\\", "/") == "App/Consumer.cs", rejected
+        finally:
+            early.write_text(source)
+            late.write_bytes(widget_source.encode("utf-8"))
+        assert "result" in call("open", root=str(root), project="source/Architecture.sln")
+        # Refresh must reject replaced non-target leaves/ancestors even when the
+        # previous source snapshot is reusable. Unix symlink fixture only; Windows
+        # reparse-point qualification requires its own privilege-aware fixture.
+        if os.name != "nt":
+            with tempfile.TemporaryDirectory(prefix="trusted-path-outside-", dir=root.parent) as outside_dir:
+                outside_root = pathlib.Path(outside_dir)
+                (outside_root / "Widget.cs").write_bytes(widget_source.encode("utf-8"))
+                leaf = root / "Lib/Widget.cs"
+                saved_leaf = root / "Lib/Widget.cs.saved"
+                leaf.rename(saved_leaf)
+                try:
+                    leaf.symlink_to(outside_root / "Widget.cs")
+                    rejected = call("symbols", file="App/Consumer.cs")
+                    assert "error" in rejected and "Symlink/reparse" in str(rejected), rejected
+                finally:
+                    leaf.unlink()
+                    saved_leaf.rename(leaf)
+                assert "result" in call("symbols", file="App/Consumer.cs"), "leaf replacement recovery"
+                ancestor = root / "Lib"
+                saved_ancestor = root / "Lib-saved"
+                ancestor.rename(saved_ancestor)
+                try:
+                    ancestor.symlink_to(outside_root, target_is_directory=True)
+                    rejected = call("symbols", file="App/Consumer.cs")
+                    assert "error" in rejected and "Symlink/reparse" in str(rejected), rejected
+                finally:
+                    ancestor.unlink()
+                    saved_ancestor.rename(ancestor)
+                assert "result" in call("symbols", file="App/Consumer.cs"), "ancestor replacement recovery"
+                leaf.unlink()
+                try:
+                    assert "error" in call("symbols", file="App/Consumer.cs"), "missing graph input silently omitted"
+                finally:
+                    leaf.write_bytes(widget_source.encode("utf-8"))
+                assert "result" in call("symbols", file="App/Consumer.cs"), "missing input recovery"
         (root / "App/Consumer.cs").write_text(source.replace("value.Value", '"invalid"'))
         diagnostics = call("diagnostics", file="App/Consumer.cs")["result"]
         assert any(d["code"] == "CS0029" for d in diagnostics), diagnostics
@@ -185,16 +251,33 @@ with tempfile.TemporaryDirectory(prefix="trusted-roslyn-", dir=repo / "bin/.loca
         assert "error" in call("open", root=str(root), project="../outside.csproj")
         assert "error" in call("open", root=str(root), mode="safe-source", project="App/App.csproj")
         outside = root.parent / (root.name + "-outside.cs")
-        outside.write_text("class Outside {}")
+        outside_text = "class Outside { int Read(Library.Widget value) => value.Value; }"
+        outside.write_text(outside_text)
         try:
             project = root / "App/App.csproj"
             project.write_text(project.read_text().replace("</Project>", f'<ItemGroup><Compile Include="{outside.as_posix()}" /></ItemGroup></Project>'))
             opened = call("open", root=str(root), project="App/App.csproj")["result"]
             assert str(outside) in opened["externalCompilerInputs"], opened
             assert "error" in call("symbols", file=str(outside)), "external input is not a query grant"
+            rejected = call("rename", file="Lib/Widget.cs", line=2, character=34, newName="RenamedValue")
+            assert rejected.get("error", {}).get("code") == "external_input_read_only", rejected
+            assert "result" not in rejected, "external rename returned a partial preview"
+            if os.name != "nt":
+                backing = outside.with_suffix(".backing")
+                backing.write_text(outside_text)
+                outside.unlink()
+                try:
+                    outside.symlink_to(backing)
+                    rejected = call("symbols", file="App/Consumer.cs")
+                    assert "error" in rejected and "symlink" in str(rejected).lower(), rejected
+                finally:
+                    outside.unlink()
+                    outside.write_text(outside_text)
+                    backing.unlink()
+                assert "result" in call("symbols", file="App/Consumer.cs"), "external symlink refresh recovery"
         finally:
             outside.unlink()
         print("Trusted MSBuild project settings, cross-project definition/references, diagnostics, refresh and boundary tests passed")
     finally:
         process.stdin.close()
-        process.wait(timeout=15)
+        assert process.wait(timeout=15) == 0, "trusted worker failed during EOF shutdown"

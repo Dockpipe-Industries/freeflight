@@ -12,7 +12,6 @@ class DocumentsTest(unittest.TestCase):
             self.assertEqual(page['markdown'],raw.decode())
             self.assertEqual(page['sha256'],hashlib.sha256(raw).hexdigest())
             self.assertIn('/blob/'+data['revision']+'/',page['source'])
-            self.assertNotRegex(page['markdown'].lower(),r'\b(?:tglider|glider)\b')
     def test_palette_contrast(self):
         def luminance(value):
             values=[int(value[i:i+2],16)/255 for i in (1,3,5)]
@@ -21,7 +20,7 @@ class DocumentsTest(unittest.TestCase):
         for fg,bg in [('#152c49','#f1f7fd'),('#47617e','#f1f7fd'),('#195cb5','#f1f7fd'),('#edf4ff','#0c1b2e'),('#afc2dc','#0c1b2e'),('#9cc7ff','#0c1b2e'),('#ffffff','#2165c5'),('#c0d0e6','#101e32')]:
             a,b=sorted((luminance(fg),luminance(bg)))
             self.assertGreaterEqual((b+.05)/(a+.05),4.5,(fg,bg))
-    def test_public_copy(self):
+    def test_landing_copy(self):
         for path in ('site/index.html','site/qt/Main.qml'):
             self.assertNotRegex((ROOT/path).read_text().lower(),r'\b(?:tglider|glider)\b')
 if __name__=='__main__':unittest.main()

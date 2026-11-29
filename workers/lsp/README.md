@@ -70,6 +70,17 @@ Python and C++ queries wait for initial indexing. A long-running index can
 return `lsp_index_pending`. Retry explicitly. Backend failure returns a
 structured error and a later explicit call can start a new worker.
 
+clangd can resolve a header through a compile command for an including
+translation unit. If a query returns `lsp_index_failed` for missing headers,
+check both the header and an including source file with the configured clangd
+executable using `--enable-config=false --compile-commands-dir=/path/to/database-directory
+--check=/path/to/source-or-header --log=verbose`. The inferred command and
+internal include paths show which toolchain clangd selected. If clangd selects
+a GCC installation without C++ standard headers, put
+`--gcc-install-dir=/path/to/lib/gcc/target/version` in the relevant commands
+in the operator-supplied database used for navigation. Explicit system
+include paths are also supported. Reload the workspace after updating the database.
+
 Open documents are bounded to 16 files and 1 MiB per file, or the operator's
 lower file limit. The adapter refreshes open texts from disk and retains no
 result cache. For changes to unopened dependencies or project metadata, use

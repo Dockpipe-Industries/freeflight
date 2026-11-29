@@ -3,7 +3,7 @@
 Staging is separate: `.github/workflows/staging.yml` publishes a uniquely identified
 prerelease automatically after a qualified staging promotion, without master.
 It uses the compatible Ubuntu 22.04 Linux x64 artifact and the exact other native
-and site bytes from the matching successful `js/dev` push run. Its deployment job
+and site bytes from the matching successful `dev` push run. Its deployment job
 uses the dedicated FreeFlight receiver described in [site-deployment.md](site-deployment.md).
 The existing manual master workflow below remains for stable production releases.
 Production site activation is a separate manual stable-release-gated workflow.
@@ -13,7 +13,7 @@ The manual `Qualified release` workflow runs only from the canonical repository'
 and [Releases](https://github.com/Dockpipe-Industries/freeflight/releases) for live
 verification and publication outcomes; configuration alone does not establish either.
 
-Select an exact successful **CI push run on js/dev** and choose `verify` first.
+Select an exact successful **CI push run on dev** and choose `verify` first.
 This reads GitHub evidence and artifacts, then calls `dockpipe --workflow release.verify`.
 The latter replaces obsolete core-only CPack verification and composes complete
 archive validation from `release.prepare`. No binary is rebuilt or repacked.
@@ -25,10 +25,11 @@ The candidate must satisfy these gates:
 - Successful completed canonical CI and CodeQL push runs for the exact source SHA.
 - Four native artifacts: Linux x64/ARM64, Windows x64, macOS ARM64; no expired or
   mismatched run artifacts. GitHub's archive digest is checked before extraction.
-- Merged same-repository PR chain `js/dev → dev → staging → master`, with merge
-  ancestry connecting each step. Squash/rebase promotions that lose source ancestry
-  are deliberately ineligible. Tested source must be an ancestor of dispatched
-  master and have its identical Git tree.
+- A qualified `dev` push commit, followed by merged same-repository
+  promotions `dev → staging → master`. The tested commit must be an ancestor
+  of the target and have an identical Git tree. Squash or rebase promotions
+  that lose the tested commit's ancestry are ineligible. Wait for the exact
+  `dev` CI and CodeQL push runs to succeed before promoting to staging.
 - Complete native and MCPB pairs, checksum coverage, installation/semantic receipts,
   and clean embedded source commit/tree matching hosted qualification.
 - Same-run staging and production site bundles, saved container archives and

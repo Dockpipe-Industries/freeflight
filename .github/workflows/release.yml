@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       qualification_run:
-        description: Successful js/dev CI push run ID with all qualified artifacts
+        description: Successful dev CI push run ID with all qualified artifacts
         required: true
         type: string
       mode:

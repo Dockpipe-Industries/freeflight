@@ -906,3 +906,7 @@ and the exact promotion candidate require their separate CI results.
 - [x] Local promotion policy tests accept feature and Dependabot pull requests
   into `dev`, including the metadata for site redesign PR #41. Staging and
   production source branches are covered by acceptance and rejection tests.
+- [x] Release policy fixtures select a successful exact-tree `dev` push run
+  and require the existing staging and production promotion evidence.
+- [x] The HTML theme selector restores saved modes and follows system changes
+  in the pinned Chromium browser. Hosted Qt WebAssembly validation is pending.

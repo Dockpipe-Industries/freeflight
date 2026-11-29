@@ -19,8 +19,8 @@ The manual **Qualified release** workflow validates exact successful hosted CI a
 CodeQL evidence, promotion ancestry and complete prebuilt artifacts. Default mode
 is read-only; explicitly selected publication has scoped ephemeral write permission.
 See [release-automation.md](release-automation.md) for gates and external status.
-CodeQL uses the same `core.build`
-DockPipe task under manual C++ tracing. Dependabot version updates for
+Successful CI and CodeQL push runs on `dev` qualify the exact release tree.
+CodeQL uses the same `core.build` DockPipe task under manual C++ tracing. Dependabot version updates for
 Actions, npm and NuGet target `dev`. Vulnerability scanning runs separately.
 
 ## Pinned DockPipe bootstrap

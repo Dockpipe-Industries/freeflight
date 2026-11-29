@@ -16,7 +16,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'workflows/release.verify/assets'))
-from policy import PLATFORMS, EXTRAS, REPO, check_run, require, platforms, release_context
+from policy import EXTRAS, PROMOTIONS, QUALIFICATION_BRANCH, REPO, check_run, platforms, release_context, require
 
 API = 'https://api.github.com/repos/' + REPO
 
@@ -64,8 +64,7 @@ def promotion_evidence(pulls):
     result = []
     for pull in pulls:
         base, head = pull.get('base', {}), pull.get('head', {})
-        if not pull.get('merged_at') or (base.get('ref'), head.get('ref')) not in {
-                ('dev', 'js/dev'), ('staging', 'dev'), ('master', 'staging')} or any(
+        if not pull.get('merged_at') or (base.get('ref'), head.get('ref')) not in PROMOTIONS.items() or any(
                 (side.get('repo') or {}).get('full_name') != REPO for side in (base, head)):
             continue
         number = pull.get('number')
@@ -140,7 +139,9 @@ def select():
     require(request('/git/ref/heads/' + branch)['object']['sha'] == target, 'Staging moved before selection')
     tree = subprocess.check_output(['git', 'rev-parse', target + '^{tree}'], text=True).strip()
     for page in range(1, 11):
-        runs = request('/actions/workflows/ci.yml/runs?branch=js%2Fdev&event=push&status=completed&per_page=100&page=' + str(page))['workflow_runs']
+        query = ('/actions/workflows/ci.yml/runs?branch=' + quote(QUALIFICATION_BRANCH, safe='') +
+                 '&event=push&status=completed&per_page=100&page=' + str(page))
+        runs = request(query)['workflow_runs']
         for run in runs:
             if run.get('conclusion') != 'success':
                 continue
@@ -154,7 +155,7 @@ def select():
                 return
         if len(runs) < 100:
             break
-    raise ValueError('No successful exact-tree js/dev push qualification; promote qualified source first')
+    raise ValueError('No successful exact-tree dev push qualification; promote qualified source first')
 
 
 def collect():
@@ -164,7 +165,9 @@ def collect():
     require(re.fullmatch('[1-9][0-9]*', run_id), 'Numeric qualification run ID required')
     run = request('/actions/runs/' + run_id)
     source = check_run(run, '.github/workflows/ci.yml')
-    codeqls = request('/actions/workflows/codeql.yml/runs?event=push&head_sha=' + source + '&per_page=100')['workflow_runs']
+    codeql_query = ('/actions/workflows/codeql.yml/runs?branch=' + quote(QUALIFICATION_BRANCH, safe='') +
+                    '&event=push&head_sha=' + source + '&per_page=100')
+    codeqls = request(codeql_query)['workflow_runs']
     codeqls = [r for r in codeqls if r.get('conclusion') == 'success']
     require(codeqls, 'No successful exact-source CodeQL push run')
     codeql = max(codeqls, key=lambda r: r['id'])
@@ -172,7 +175,7 @@ def collect():
     master = request('/git/ref/heads/' + branch)['object']['sha']
     require(master == os.environ['GITHUB_SHA'], 'Master moved after dispatch')
     pulls = []
-    for base in (('dev', 'staging') if channel == 'staging' else ('dev', 'staging', 'master')):
+    for base in (('staging',) if channel == 'staging' else ('staging', 'master')):
         for page in range(1, 11):
             batch = request('/pulls?state=closed&base=' + base + '&per_page=100&page=' + str(page))
             pulls.extend(batch)

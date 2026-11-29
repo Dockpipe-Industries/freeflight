@@ -1724,3 +1724,18 @@ Dependabot, and fork branches, plus same-repository promotion requirements for
 staging and production. The revised check also passed with PR #41's GitHub
 payload. GitHub rulesets, CI job requirements, and release artifact provenance
 retain their existing configuration.
+
+## 2026-11-29 Site and release review fixes
+
+The HTML fallback restores its visible theme selection from validated storage.
+Qt uses the WebAssembly platform's notifying color-scheme property in System
+mode, and focused primary controls show a white outline. The standalone site
+rebuild guide lists Node.js and npm. A local pinned-Chromium check exercised
+fallback restoration, system changes, explicit overrides, and invalid stored
+values. The hosted browser smoke test now checks live Qt palette changes.
+
+Release qualification selects matching successful CI and CodeQL push runs on
+`dev`. Staging and production still require same-repository promotion PRs,
+commit ancestry, identical trees and verified artifacts. The local
+`release.policy` workflow passed all 91 fixture tests, including selection of
+the exact qualifying `dev` run. No hosted release or deployment was exercised.

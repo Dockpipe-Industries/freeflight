@@ -27,13 +27,12 @@ The native Registry amendment supersedes dedicated DockPipe store publication.
 One standalone distribution; no duplicate FreeFlight-specific DockPipe package.
 Keep general DockPipe changes in a separate scoped branch and draft PR. No security
 settings, credential generation or persistent permission expansion without approval.
-Promote js/dev -> dev -> staging -> master only with verified gates.
-Authentic dependency-only Dependabot proposals may target dev through the tested
-promotion.check exception; ordinary implementation still follows the promotion chain.
-All ongoing implementation belongs on js/dev. Never push implementation directly
-to dev, staging or master. Promote through draft pull requests in that order.
-Protection settings require action-time approval; do not confuse this policy with
-verified remote enforcement.
+Use `dev` as the integration target for implementation and Dependabot version
+updates. Pull requests into `dev` use regular review and CI from any source
+branch. Promote `dev` to `staging` and `staging` to `master` through reviewed
+pull requests with verified gates. Never push implementation directly to those
+three branches. Protection settings require action-time approval. Verify their
+remote enforcement independently.
 
 FreeFlight is one C++23 MCP server with internal native language workers.
 Use DockPipe workflows as the authoritative development interface. Keep native

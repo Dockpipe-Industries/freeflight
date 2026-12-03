@@ -17,17 +17,23 @@ jobs:
     name: Promotion policy
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      skip_qualification: ${{ steps.scope.outputs.skip_qualification }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Verify CI change scope
+        id: scope
+        run: python3 -I -B workflows/promotion.check/assets/change_scope.py
       - uses: ./.github/actions/setup-dockpipe
       - name: Check protected-branch promotion source
         run: dockpipe --workflow promotion.check
   static-bootstrap:
     name: Disposable static bootstrap
     needs: promotion-policy
+    if: needs.promotion-policy.outputs.skip_qualification != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -39,6 +45,7 @@ jobs:
         run: dockpipe --workflow infra.bootstrap.test
   qualify:
     needs: promotion-policy
+    if: needs.promotion-policy.outputs.skip_qualification != 'true'
     name: Qualify (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -137,6 +144,7 @@ jobs:
           retention-days: 14
   site:
     needs: promotion-policy
+    if: needs.promotion-policy.outputs.skip_qualification != 'true'
     name: Qt WebAssembly site (${{ matrix.environment }})
     strategy:
       fail-fast: false

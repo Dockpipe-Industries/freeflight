@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import datetime
+import http.client
 import json
 import os
 from pathlib import Path
@@ -117,16 +118,28 @@ class ReceiptTests(unittest.TestCase):
             with self.subTest(event=name):
                 self.assertFalse(plan({"GITHUB_EVENT_NAME": name}, self.now)[0])
 
+    def test_reusable_pull_request_caller_stays_full(self):
+        environ = {"GITHUB_EVENT_NAME": "pull_request", "GITHUB_REF": "refs/pull/12/merge",
+                   "GITHUB_REPOSITORY": "owner/project",
+                   "GITHUB_WORKFLOW_REF": "owner/project/.github/workflows/caller.yml@refs/pull/12/merge"}
+        with patch("change_scope.comparison") as compare:
+            self.assertFalse(plan(environ, self.now)[0])
+            compare.assert_not_called()
+
     def test_receipt_api_failure_stays_full(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "event.json"
             path.write_text(json.dumps({}), encoding="utf-8")
             environ = {"GITHUB_EVENT_NAME": "pull_request", "GITHUB_EVENT_PATH": str(path),
                        "GITHUB_SHA": "c" * 40, "GITHUB_REF": "refs/pull/12/merge",
-                       "GITHUB_REPOSITORY": "owner/project"}
-            with patch("change_scope.comparison", return_value=("c" * 40, "dev", "fixture")), \
-                    patch("change_scope.actions", side_effect=OSError):
-                self.assertFalse(plan(environ, self.now)[0])
+                       "GITHUB_REPOSITORY": "owner/project",
+                       "GITHUB_WORKFLOW_REF": "owner/project/.github/workflows/ci.yml@refs/pull/12/merge"}
+            for failure in (OSError("network unavailable"), http.client.IncompleteRead(b"{}", 1)):
+                with self.subTest(failure=type(failure).__name__), \
+                        patch("change_scope.comparison", return_value=("c" * 40, "dev", "fixture")), \
+                        patch("change_scope.actions", side_effect=failure) as lookup:
+                    self.assertFalse(plan(environ, self.now)[0])
+                    lookup.assert_called_once()
 
 
 if __name__ == "__main__":

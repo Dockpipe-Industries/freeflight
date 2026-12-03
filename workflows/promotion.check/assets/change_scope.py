@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Reuse full base qualification for verified no-content or CodeQL-pin PRs."""
 import datetime
+import http.client
 import json
 import os
 from pathlib import Path
@@ -128,6 +129,11 @@ def plan(environ, now):
     if environ["GITHUB_EVENT_NAME"] != "pull_request":
         return False, "Push, manual and reusable runs produce full qualification."
     try:
+        # For a reusable job, GitHub identifies the calling workflow here.
+        direct_workflow = f"{environ['GITHUB_REPOSITORY']}/.github/workflows/ci.yml@{environ['GITHUB_REF']}"
+        if environ.get("GITHUB_WORKFLOW_REF") != direct_workflow:
+            return False, "Full qualification applies outside the direct CI workflow."
+
         event = json.loads(Path(environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
         match = comparison(event, environ["GITHUB_SHA"], environ["GITHUB_REF"])
         if match is None:
@@ -139,7 +145,8 @@ def plan(environ, now):
         run, attempt = prior
         return True, (f"Verified {reason} for candidate `{environ['GITHUB_SHA']}`. "
                       f"Reusing push `{base}`, run `{run}` attempt `{attempt}`.")
-    except (AttributeError, KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError):
+    except (AttributeError, http.client.HTTPException, KeyError, OSError, TypeError,
+            ValueError, subprocess.SubprocessError):
         return False, "Git or prior qualification evidence could not be verified."
 
 

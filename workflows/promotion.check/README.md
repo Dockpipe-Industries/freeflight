@@ -11,4 +11,8 @@ Missing or stale evidence or changed staging and master trees run the full
 matrix. Pushes, manual runs and reusable runs retain all checks and applicable
 release artifacts.
 
+Direct PR runs load the scope policy from the exact event base commit.
+Changes to the CI entry point use full qualification. The required workflow
+definitions themselves are governed by the repository's merge protections.
+
 Run the policy and change scope tests with `dockpipe --workflow development.test`.

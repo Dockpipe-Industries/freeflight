@@ -26,7 +26,20 @@ jobs:
           persist-credentials: false
       - name: Verify CI change scope
         id: scope
-        run: python3 -I -B workflows/promotion.check/assets/change_scope.py
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          scope_script=$(mktemp)
+          trap 'rm -f -- "$scope_script"' EXIT
+          if [[ ! "$BASE_SHA" =~ ^[a-f0-9]{40}$ ]] ||
+             ! git --no-replace-objects diff --quiet "$BASE_SHA" HEAD -- .github/workflows/ci.yml ||
+             ! git --no-replace-objects show "$BASE_SHA:workflows/promotion.check/assets/change_scope.py" > "$scope_script"; then
+            echo 'Full qualification required because the base scope policy is unavailable or the CI entry point changed.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python3 -I -B "$scope_script"
       - uses: ./.github/actions/setup-dockpipe
       - name: Check protected-branch promotion source
         run: dockpipe --workflow promotion.check

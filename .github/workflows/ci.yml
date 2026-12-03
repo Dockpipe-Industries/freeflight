@@ -17,8 +17,26 @@ jobs:
     name: Promotion policy
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-dockpipe
+      - name: Check protected-branch promotion source
+        run: dockpipe --workflow promotion.check
+  change-scope:
+    name: Verify CI change scope
+    # Reusable runs inherit the caller's context and checkout.
+    if: >-
+      ${{ github.event_name == 'pull_request' &&
+          github.repository == 'Dockpipe-Industries/freeflight' &&
+          github.workflow_ref == format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    continue-on-error: true
     outputs:
-      skip_qualification: ${{ steps.scope.outputs.skip_qualification }}
+      skip_qualification: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.skip_qualification == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,7 +44,8 @@ jobs:
           persist-credentials: false
       - name: Verify CI change scope
         id: scope
-        if: github.event_name == 'pull_request'
+        timeout-minutes: 1
+        continue-on-error: true
         shell: bash
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -40,13 +59,12 @@ jobs:
             exit 0
           fi
           python3 -I -B "$scope_script"
-      - uses: ./.github/actions/setup-dockpipe
-      - name: Check protected-branch promotion source
-        run: dockpipe --workflow promotion.check
   static-bootstrap:
     name: Disposable static bootstrap
-    needs: promotion-policy
-    if: needs.promotion-policy.outputs.skip_qualification != 'true'
+    needs: [promotion-policy, change-scope]
+    if: &run-qualification >-
+      ${{ !cancelled() && needs.promotion-policy.result == 'success' &&
+          (needs.change-scope.result != 'success' || needs.change-scope.outputs.skip_qualification != 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -57,8 +75,8 @@ jobs:
       - name: Exercise isolated receiver with fixture keys only
         run: dockpipe --workflow infra.bootstrap.test
   qualify:
-    needs: promotion-policy
-    if: needs.promotion-policy.outputs.skip_qualification != 'true'
+    needs: [promotion-policy, change-scope]
+    if: *run-qualification
     name: Qualify (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -156,8 +174,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
   site:
-    needs: promotion-policy
-    if: needs.promotion-policy.outputs.skip_qualification != 'true'
+    needs: [promotion-policy, change-scope]
+    if: *run-qualification
     name: Qt WebAssembly site (${{ matrix.environment }})
     strategy:
       fail-fast: false

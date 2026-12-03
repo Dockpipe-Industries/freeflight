@@ -15,4 +15,8 @@ Direct PR runs load the scope policy from the exact event base commit.
 Changes to the CI entry point use full qualification. The required workflow
 definitions themselves are governed by the repository's merge protections.
 
+GitHub checks the caller before scheduling the optional scope job. Promotion
+policy runs independently. If scope lookup fails or times out, CI runs full
+qualification as long as promotion policy passed.
+
 Run the policy and change scope tests with `dockpipe --workflow development.test`.

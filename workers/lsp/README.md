@@ -86,6 +86,10 @@ lower file limit. The adapter refreshes open texts from disk and retains no
 result cache. For changes to unopened dependencies or project metadata, use
 `workspace.open` with `reload: true`. PipeLang references are closure-scoped.
 They cover checked locals, parameters, and supported source methods.
+With a compiler and editor server that project nominal type occurrences, they
+also cover direct nominal field and parameter annotations. The worker passes the
+configured entry URI so references queried at an imported type declaration can
+include matching occurrences in the entry's import closure.
 
 ## Local verification
 
@@ -98,3 +102,8 @@ skip the corresponding evidence. For the real-source checks, optionally set
 `FREEFLIGHT_CPP_TEST_DATABASE` to a compilation database for FreeFlight and
 `FREEFLIGHT_GO_DOCKPIPE` to the DockPipe checkout. The Python real-source check
 uses the existing FreeFlight packaging helper files.
+
+Set `FREEFLIGHT_PIPELANG_TYPE_NAVIGATION=1` with the type-aware PipeLang tool
+pair to run the imported interface fixture. Set
+`FREEFLIGHT_PIPELANG_PIPESERVE` to a PipeServe checkout to verify exact
+definitions and references for `IHttpApplication` there.

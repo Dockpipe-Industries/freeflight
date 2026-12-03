@@ -20,7 +20,10 @@ export class LspClient {
       onExit?.(this.#failure);
     };
     this.#child.on("error", () => fail(`Could not start the configured ${name}`));
-    this.#child.on("exit", () => fail(`${name} exited`));
+    this.#child.on("close", (code, signal) => {
+      const reason = signal ? `signal ${signal}` : `code ${code}`;
+      fail(`${name} exited with ${reason}`);
+    });
     this.#child.stdin.on("error", () => fail(`${name} closed its input`));
     this.#child.stdout.on("data", (chunk) => {
       try {

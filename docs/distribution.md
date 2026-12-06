@@ -104,9 +104,10 @@ The minimal Python asset under `workflows/package.native/assets/` exists because
 cross-platform layout assembly, license collection and installed MCP semantic
 verification are project-specific operations. DockPipe owns its invocation; there
 is no parallel task runner, shell wrapper or npm script. It performs CMake install,
-self-contained `dotnet publish`, copies only the required Node runtime and
-TypeScript service, and collects redistribution notices. It rejects missing inputs,
-unknown host/RID pairs and unreviewed symlinks in copied dependency trees.
+self-contained `dotnet publish`, copies the Node runtime, TypeScript service
+and FreeFlight's opt-in LSP adapter, and collects redistribution notices. It
+rejects missing inputs, unknown host/RID pairs and unreviewed symlinks in
+copied dependency trees.
 
 ## Installed layout and launch
 
@@ -116,6 +117,7 @@ lib/freeflight/node/bin/node           # Unix
 lib/freeflight/node/node.exe           # Windows
 lib/freeflight/typescript/worker.mjs
 lib/freeflight/typescript/node_modules/typescript/
+lib/freeflight/lsp/worker.mjs           # opt-in, with operator-provisioned backends
 lib/freeflight/roslyn/FreeFlight.Roslyn[.exe]
 lib/freeflight/roslyn/...              # self-contained .NET dependencies
 lib/freeflight/roslyn/BuildHost-netcore/ # optional trusted-mode host; SDK not bundled
@@ -146,8 +148,9 @@ checks exercise actual bundled runtime discovery, not external worker commands.
 The pinned official MCP SDK additionally verifies exact TypeScript definition
 range, two references and diagnostics, JavaScript and C# symbols, C# diagnostics
 and capability discovery, using bundled Node against both the assembled bundle
-and fresh MCPB extraction. Each request has a timeout. A failed gate produces no
-release archive.
+and fresh MCPB extraction. Both also verify the installed LSP adapter's Node
+stdio handshake through the packaged FreeFlight executable. Each request has
+a timeout. A failed gate produces no release archive.
 
 The bundle includes `verification.json` and per-file SHA-256 checksums. A tar.gz
 archive and its checksum are emitted under ignored `bin/.local/packages/`. Archive

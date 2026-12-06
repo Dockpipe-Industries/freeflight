@@ -1765,3 +1765,7 @@ decision. Static bootstrap, native qualification and site jobs match their
 definitions on `dev` and depend only on promotion policy. The previous PR head
 failed that structural comparison. All 24 `development.test` cases passed
 locally, including the regression for the qualification job dependencies.
+
+The review follow-up moved the workflow structure check to `repo.check`,
+which already uses PyYAML. `development.test` passed all 23 remaining tests
+with Python's site packages disabled.

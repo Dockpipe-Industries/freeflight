@@ -9,20 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import yaml
-
 from change_scope import CODEQL, QUALIFICATION_JOBS, comparison, plan, prior_qualification
-
-
-class WorkflowTests(unittest.TestCase):
-    def test_scope_report_cannot_gate_qualification(self):
-        workflow = Path(__file__).resolve().parents[3] / ".github/workflows/ci.yml"
-        jobs = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]
-        self.assertNotIn("outputs", jobs["change-scope"])
-        for job in ("static-bootstrap", "qualify", "site"):
-            with self.subTest(job=job):
-                self.assertEqual(jobs[job]["needs"], "promotion-policy")
-                self.assertNotIn("if", jobs[job])
 
 
 class ComparisonTests(unittest.TestCase):

@@ -126,7 +126,7 @@ no new package manager, unrestricted grants or shared secret leakage.
 - [ ] Formatting/static analysis/dependency/security scans and artifact checksums.
 - [ ] Tested promotion/version/release/publication pipeline; missing services documented.
 
-The CI scope report is advisory. The workflow regression checks that static
+The CI scope report is advisory. `repo.check` verifies that static
 bootstrap, native qualification and site jobs depend only on promotion policy.
 See the [task log](task-log.md#2026-12-06-advisory-ci-scope-report).
 

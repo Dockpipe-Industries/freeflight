@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Reuse full base qualification for verified no-content or CodeQL-pin PRs."""
+"""Report prior qualification evidence for no-content or CodeQL-pin PRs."""
 import datetime
 import http.client
 import json
@@ -144,15 +144,13 @@ def plan(environ, now):
             return False, "No recent successful full qualification for the exact base."
         run, attempt = prior
         return True, (f"Verified {reason} for candidate `{environ['GITHUB_SHA']}`. "
-                      f"Reusing push `{base}`, run `{run}` attempt `{attempt}`.")
+                      f"Prior push `{base}`, run `{run}` attempt `{attempt}`, passed full qualification.")
     except (AttributeError, http.client.HTTPException, KeyError, OSError, TypeError,
             ValueError, subprocess.SubprocessError):
         return False, "Git or prior qualification evidence could not be verified."
 
 
 if __name__ == "__main__":
-    skip, detail = plan(os.environ, datetime.datetime.now(datetime.timezone.utc))
+    _, detail = plan(os.environ, datetime.datetime.now(datetime.timezone.utc))
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
         summary.write(f"### CI change scope\n\n{detail}\n")
-    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-        output.write(f"skip_qualification={str(skip).lower()}\n")

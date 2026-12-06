@@ -1757,3 +1757,11 @@ Unicode path. The configured backends passed exact symbol, definition and
 reference checks on real Python and PipeLang files. The PipeLang workspace
 copy included its compiler SDK imports under the authorized source root.
 A complete new native release build and other platforms remain unverified.
+
+## 2026-12-06 Advisory CI scope report
+
+The PR workflow reports matching prior qualification without emitting a skip
+decision. Static bootstrap, native qualification and site jobs match their
+definitions on `dev` and depend only on promotion policy. The previous PR head
+failed that structural comparison. All 24 `development.test` cases passed
+locally, including the regression for the qualification job dependencies.

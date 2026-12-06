@@ -9,7 +9,7 @@ import unittest
 
 from navigation_client import GENERATED, REPO, server
 
-WORKER = REPO / "workers/lsp/worker.mjs"
+LSP_BUNDLE = os.environ.get("FREEFLIGHT_LSP_BUNDLE")
 PIPE_SERVER = os.environ.get("FREEFLIGHT_PIPELANG_SERVER")
 PIPE_COMPILER = os.environ.get("FREEFLIGHT_PIPELANG_COMPILER")
 PIPE_TYPE_NAVIGATION = os.environ.get("FREEFLIGHT_PIPELANG_TYPE_NAVIGATION") == "1"
@@ -25,9 +25,16 @@ def locations(*items):
 
 
 def command(language, *paths):
-    node = shutil.which("node")
-    assert node, "Node must be available on PATH"
-    return [node, str(WORKER), language, *map(str, paths)]
+    if LSP_BUNDLE:
+        lib = Path(LSP_BUNDLE).resolve() / "lib/freeflight"
+        node = lib / "node" / ("node.exe" if os.name == "nt" else "bin/node")
+        worker = lib / "lsp/worker.mjs"
+        assert node.is_file() and worker.is_file(), (node, worker)
+    else:
+        node = shutil.which("node")
+        assert node, "Node must be available on PATH"
+        worker = REPO / "workers/lsp/worker.mjs"
+    return [str(node), str(worker), language, *map(str, paths)]
 
 
 def query(client, root, language, operation, **arguments):

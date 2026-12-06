@@ -48,6 +48,8 @@ class Client:
 
 
 def executable():
+    if bundle := os.environ.get("FREEFLIGHT_LSP_BUNDLE"):
+        return str(Path(bundle).resolve() / ("bin/freeflight.exe" if os.name == "nt" else "bin/freeflight"))
     standard = GENERATED / ("build/Release/freeflight.exe" if os.name == "nt" else "build/freeflight")
     return os.environ.get("FREEFLIGHT_NAVIGATION_BINARY", os.environ.get("FREEFLIGHT_GO_BINARY", str(standard)))
 

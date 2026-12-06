@@ -44,8 +44,10 @@ entries for any other engines used by that server.
 ```
 
 Call `workspace.open` on the desired root and then `engine.capabilities`.
-Configuration is local and opt-in. Default bundle provisioning remains a
-separate release task.
+Native bundles include the adapter at `lib/freeflight/lsp/worker.mjs` alongside
+the bundled Node runtime. Point the configuration at both files in the same
+installation. These engines are opt-in and use operator-provisioned backends.
+Keep the LSP worker directory intact when updating an existing installation.
 
 | Engine | Coverage and prerequisites |
 | --- | --- |
@@ -102,6 +104,12 @@ skip the corresponding evidence. For the real-source checks, optionally set
 `FREEFLIGHT_CPP_TEST_DATABASE` to a compilation database for FreeFlight and
 `FREEFLIGHT_GO_DOCKPIPE` to the DockPipe checkout. The Python real-source check
 uses the existing FreeFlight packaging helper files.
+
+Set `FREEFLIGHT_LSP_BUNDLE` to an assembled or extracted bundle root to run
+the same tests through its FreeFlight executable, Node runtime and LSP adapter.
+Native packaging runs the Node LSP handshake test on the assembled bundle and
+again after MCPB extraction. The real backend tests use the explicit tool paths
+above.
 
 Set `FREEFLIGHT_PIPELANG_TYPE_NAVIGATION=1` with the type-aware PipeLang tool
 pair to run the imported interface fixture. Set

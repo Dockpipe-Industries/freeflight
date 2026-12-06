@@ -98,6 +98,11 @@ resolved both implementation definitions with its GCC toolchain pinned in
 the navigation database. See the [task log](task-log.md#2026-11-29-c-header-definition-lookup)
 for the raw clangd comparison and validation scope.
 
+The installed Linux LSP adapter passed the Node stdio regression using both
+a staged bundle and an extracted MCPB. Real Python and PipeLang checks
+verified capabilities, exact symbol lookup, definitions and references.
+See the [task log](task-log.md#2026-12-05-installed-lsp-startup).
+
 ## D — Distribution
 - [x] Verified prebuilt standalone installation with provisioned internal runtimes.
 - [ ] Official MCP Registry metadata/publication verified against real standalone artifact.

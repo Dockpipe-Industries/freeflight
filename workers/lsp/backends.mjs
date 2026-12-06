@@ -9,9 +9,12 @@ import { readBoundedBytes } from "./documents.mjs";
 const disabledExecutables = fileURLToPath(new URL("./no-executable-search", import.meta.url));
 const nodeStdio = fileURLToPath(new URL("./node-stdio.cjs", import.meta.url));
 
-function nodeServerArgs(server) {
-  const stdio = process.platform === "linux" ? ["--require", nodeStdio] : [];
-  return [...stdio, server, "--stdio"];
+async function nodeServerArgs(server) {
+  if (process.platform !== "linux")
+    return [server, "--stdio"];
+
+  await requireFile(nodeStdio, "FreeFlight Node stdio adapter");
+  return ["--require", nodeStdio, server, "--stdio"];
 }
 
 function isolatedEnvironment() {
@@ -142,7 +145,7 @@ export async function configureBackend(language, args, root) {
     return {
       name: "Pyright",
       executable: process.execPath,
-      args: nodeServerArgs(args[0]),
+      args: await nodeServerArgs(args[0]),
       env,
       settings: pythonSettings,
       coverage: "workspace-static-imports",
@@ -182,7 +185,7 @@ export async function configureBackend(language, args, root) {
     return {
       name: "PipeLang",
       executable: process.execPath,
-      args: nodeServerArgs(args[0]),
+      args: await nodeServerArgs(args[0]),
       env,
       entry,
       sourceRoots,

@@ -118,7 +118,20 @@ def verify_semantics(binary):
         bundled_node = bundle / "lib/freeflight/node" / ("node.exe" if os.name == "nt" else "bin/node")
         run([bundled_node, REPO / "bin/.local/client/client.mjs"], cwd=REPO,
             env=dict(os.environ, FREEFLIGHT_BINARY=str(binary)))
-        return ["operator resource configuration with bundled workers", "legacy MCP initialization", "TypeScript TS2322", "JavaScript increment symbol", "Roslyn CS0029", "Roslyn Widget symbol", "graceful shutdown", "official MCP SDK bundled semantic qualification"]
+        run([os.environ.get("PYTHON", "python3"), "-B", REPO / "tests/lsp_navigation.py",
+             "LanguageNavigation.test_node_lsp_startup"], cwd=REPO,
+            env=dict(os.environ, FREEFLIGHT_LSP_BUNDLE=str(bundle)))
+        return [
+            "operator resource configuration with bundled workers",
+            "legacy MCP initialization",
+            "TypeScript TS2322",
+            "JavaScript increment symbol",
+            "Roslyn CS0029",
+            "Roslyn Widget symbol",
+            "graceful shutdown",
+            "official MCP SDK bundled semantic qualification",
+            "bundled Node LSP initialization",
+        ]
 
 
 SCHEMA_SHA256 = "3a0ac9d845711a1b9b17dfa5a52f8b60628239d6a86a9db417206a9efc78592d"
@@ -245,6 +258,7 @@ def main():
         copy_file(node, bundled_node)
         copy_tree(stage / "node_modules/typescript", lib / "typescript/node_modules/typescript")
         copy_file(stage / "worker.mjs", lib / "typescript/worker.mjs")
+        copy_tree(REPO / "workers/lsp", lib / "lsp")
         run(["dotnet", "publish", REPO / "workers/roslyn/FreeFlight.Roslyn.csproj", "--configuration", "Release", "--runtime", rid, "--self-contained", "true", "-p:RestoreLockedMode=true", "--artifacts-path", REPO / "bin/.local/roslyn", "--output", lib / "roslyn", "-p:PublishSingleFile=false"])
         roslyn = lib / ("roslyn/FreeFlight.Roslyn" + suffix)
         if not (lib / "roslyn/BuildHost-netcore/Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost.dll").is_file():

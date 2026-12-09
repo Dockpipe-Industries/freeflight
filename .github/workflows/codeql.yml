@@ -2,6 +2,8 @@ name: CodeQL
 on:
   push:
     branches: [js/dev, dev]
+  merge_group:
+    types: [checks_requested]
   pull_request:
     branches: [master, staging, dev, js/dev]
   schedule:

@@ -11,6 +11,10 @@ Pause implementation/builds until the agent router, scoped instructions and
 bootstrap inspection pass repo.check. Validate links and latest amendment
 consistency whenever guidance changes. Do not erase implementation already present.
 
+## Readable code
+
+Preserve blank lines between logical sections. Do not compress or remove spacing that aids readability.
+
 ## Task routing
 
 | Work | Read first |

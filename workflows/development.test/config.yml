@@ -11,3 +11,7 @@ steps:
     kind: host
     cwd: repo
     cmd: python3 -B workflows/promotion.check/assets/test_policy.py
+  - id: ci-change-scope
+    kind: host
+    cwd: repo
+    cmd: python3 -B workflows/promotion.check/assets/test_change_scope.py

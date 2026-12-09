@@ -85,10 +85,12 @@ Apply this rule to authored code, tests, fixtures, and build tooling.
 - In PipeLang, use `json(...) Record` and the generated codecs for stable
   schemas. Use `JsonNode` for genuinely dynamic payloads and the SDK JSON
   writer for dynamic structures.
-- Use serializers or codecs to produce JSON. Compare decoded values in tests.
+- Use serializers or codecs to produce JSON. Compare decoded values when
+  testing JSON semantics.
   Never assemble JSON through string concatenation, interpolation, or
   handwritten escaping outside intentional raw test fixtures.
 - Tests may use or generate raw JSON when they deliberately exercise malformed
-  input, exact wire bytes, protocol framing, or a size or streaming limit.
+  input, exact wire or stored bytes, protocol framing, or a size or streaming
+  limit.
   Document the property or threshold under test and why the fixture needs
   control of the raw input.

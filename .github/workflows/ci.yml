@@ -1,5 +1,7 @@
 name: CI
 on:
+  merge_group:
+    types: [checks_requested]
   pull_request:
     branches: [master, staging, dev, js/dev]
   # Push runs on dev retain the artifacts required by release qualification.
@@ -25,6 +27,37 @@ jobs:
       - uses: ./.github/actions/setup-dockpipe
       - name: Check protected-branch promotion source
         run: dockpipe --workflow promotion.check
+  change-scope:
+    name: Report CI change scope
+    # Reusable runs inherit the caller's context and checkout.
+    if: >-
+      ${{ github.event_name == 'pull_request' &&
+          github.repository == 'Dockpipe-Industries/freeflight' &&
+          github.workflow_ref == format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Report CI change scope
+        timeout-minutes: 1
+        continue-on-error: true
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          scope_script=$(mktemp)
+          trap 'rm -f -- "$scope_script"' EXIT
+          if [[ ! "$BASE_SHA" =~ ^[a-f0-9]{40}$ ]] ||
+             ! git --no-replace-objects diff --quiet "$BASE_SHA" HEAD -- .github/workflows/ci.yml ||
+             ! git --no-replace-objects show "$BASE_SHA:workflows/promotion.check/assets/change_scope.py" > "$scope_script"; then
+            echo 'Scope evidence unavailable because the base policy is unavailable or the CI entry point changed.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python3 -I -B "$scope_script"
   static-bootstrap:
     name: Disposable static bootstrap
     needs: promotion-policy

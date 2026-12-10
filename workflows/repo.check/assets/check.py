@@ -63,4 +63,14 @@ for task in backlog["tasks"]:
 assert set(routes["tasks"]) >= {"core_protocol", "language_engines", "dockpipe_workflows",
     "security_or_dependencies", "release_or_registry", "website_or_marketing", "agent_guidance_or_tasks"}
 assert "no duplicate FreeFlight-specific DockPipe package" in (root / "AGENTS.md").read_text()
+
+ci_jobs = yaml.safe_load((root / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+if "outputs" in ci_jobs.get("change-scope", {}):
+    raise SystemExit("The CI scope report must not publish job outputs")
+
+for name in ("static-bootstrap", "qualify", "site"):
+    job = ci_jobs[name]
+    if job.get("needs") != "promotion-policy" or "if" in job:
+        raise SystemExit(f"CI job {name} must run after promotion policy without a scope condition")
+
 print(f"Required files, tracked hygiene, {len(routes['tasks'])} routes and {len(ids)} open tasks passed")

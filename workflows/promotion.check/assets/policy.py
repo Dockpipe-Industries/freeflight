@@ -13,6 +13,14 @@ def require(value, message):
 
 
 def validate(event_name, event, repository):
+    if event_name == 'merge_group':
+        require(event.get('action') == 'checks_requested', 'Unsupported queue action')
+        require((event.get('repository') or {}).get('full_name') == repository,
+                'Foreign queue repository')
+        base = (event.get('merge_group') or {}).get('base_ref')
+        require(base == 'refs/heads/dev', 'Merge queue trial supports dev only')
+        return 'No staging or production promotion requested'
+
     if event_name != 'pull_request':
         require(event_name in {'push', 'workflow_dispatch', 'workflow_call'}, 'Unsupported event')
         return 'No pull-request promotion requested'

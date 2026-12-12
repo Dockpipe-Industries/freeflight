@@ -1739,3 +1739,33 @@ Release qualification selects matching successful CI and CodeQL push runs on
 commit ancestry, identical trees and verified artifacts. The local
 `release.policy` workflow passed all 91 fixture tests, including selection of
 the exact qualifying `dev` run. No hosted release or deployment was exercised.
+
+## 2026-12-05 Installed LSP startup
+
+The Linux x86-64 installed preview with Node 24.22.0 reproduced the
+startup failure after successful workspace discovery and open. Pyright
+exited with code 1 and PipeLang with code 0. Neither exit had a signal
+or produced stderr in a bounded 4 KiB capture. Under command isolation,
+`getsockname(0)` returned EPERM on Node's socket-backed stdio while
+reads from the descriptor succeeded. Both backends advertised navigation
+capabilities over anonymous pipes in the same sandbox.
+
+The native package now includes the adapter and its Linux stdio fallback.
+The installed-bundle handshake regression failed with the old worker and
+passed with the fixed worker. It also passed after MCPB extraction to a
+Unicode path. The configured backends passed exact symbol, definition and
+reference checks on real Python and PipeLang files. The PipeLang workspace
+copy included its compiler SDK imports under the authorized source root.
+A complete new native release build and other platforms remain unverified.
+
+## 2026-12-06 Advisory CI scope report
+
+The PR workflow reports matching prior qualification without emitting a skip
+decision. Static bootstrap, native qualification and site jobs match their
+definitions on `dev` and depend only on promotion policy. The previous PR head
+failed that structural comparison. All 24 `development.test` cases passed
+locally, including the regression for the qualification job dependencies.
+
+The review follow-up moved the workflow structure check to `repo.check`,
+which already uses PyYAML. `development.test` passed all 23 remaining tests
+with Python's site packages disabled.

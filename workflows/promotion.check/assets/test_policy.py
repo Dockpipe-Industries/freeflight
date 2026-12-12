@@ -57,6 +57,28 @@ class PolicyTests(unittest.TestCase):
             with self.subTest(base=base), self.assertRaisesRegex(ValueError, 'Foreign base repository'):
                 validate('pull_request', pull_request(base, 'feature', base_repo=FORK), REPO)
 
+    def queue_event(self, base='refs/heads/dev', repo=REPO, action='checks_requested'):
+        return {
+            'action': action,
+            'repository': {'full_name': repo},
+            'merge_group': {'base_ref': base},
+        }
+
+    def test_dev_merge_group(self):
+        self.assertEqual(validate('merge_group', self.queue_event(), REPO),
+                         'No staging or production promotion requested')
+
+    def test_merge_group_rejects_promotion_and_other_branches(self):
+        for branch in ('staging', 'master', 'js/dev'):
+            with self.subTest(branch=branch), self.assertRaisesRegex(ValueError, 'dev only'):
+                validate('merge_group', self.queue_event(base=f'refs/heads/{branch}'), REPO)
+
+    def test_merge_group_requires_local_qualification_request(self):
+        with self.assertRaisesRegex(ValueError, 'Foreign queue repository'):
+            validate('merge_group', self.queue_event(repo=FORK), REPO)
+        with self.assertRaisesRegex(ValueError, 'Unsupported queue action'):
+            validate('merge_group', self.queue_event(action='destroyed'), REPO)
+
     def test_local_events(self):
         for name in ('push', 'workflow_dispatch', 'workflow_call'):
             with self.subTest(name=name):

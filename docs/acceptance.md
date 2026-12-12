@@ -98,6 +98,11 @@ resolved both implementation definitions with its GCC toolchain pinned in
 the navigation database. See the [task log](task-log.md#2026-11-29-c-header-definition-lookup)
 for the raw clangd comparison and validation scope.
 
+The installed Linux LSP adapter passed the Node stdio regression using both
+a staged bundle and an extracted MCPB. Real Python and PipeLang checks
+verified capabilities, exact symbol lookup, definitions and references.
+See the [task log](task-log.md#2026-12-05-installed-lsp-startup).
+
 ## D — Distribution
 - [x] Verified prebuilt standalone installation with provisioned internal runtimes.
 - [ ] Official MCP Registry metadata/publication verified against real standalone artifact.
@@ -120,6 +125,10 @@ no new package manager, unrestricted grants or shared secret leakage.
 - [ ] DockPipe-driven Linux/Windows/macOS/supported ARM64 CI and staging verification.
 - [ ] Formatting/static analysis/dependency/security scans and artifact checksums.
 - [ ] Tested promotion/version/release/publication pipeline; missing services documented.
+
+The CI scope report is advisory. `repo.check` verifies that static
+bootstrap, native qualification and site jobs depend only on promotion policy.
+See the [task log](task-log.md#2026-12-06-advisory-ci-scope-report).
 
 ## F — Hardening
 - [ ] Semantic correctness fixtures and real repositories, mixed roots and large solutions.

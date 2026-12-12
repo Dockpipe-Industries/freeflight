@@ -3,14 +3,17 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sys
 import tempfile
 import unittest
 
 from navigation_client import GENERATED, REPO, server
 
-WORKER = REPO / "workers/lsp/worker.mjs"
+LSP_BUNDLE = os.environ.get("FREEFLIGHT_LSP_BUNDLE")
 PIPE_SERVER = os.environ.get("FREEFLIGHT_PIPELANG_SERVER")
 PIPE_COMPILER = os.environ.get("FREEFLIGHT_PIPELANG_COMPILER")
+PIPE_TYPE_NAVIGATION = os.environ.get("FREEFLIGHT_PIPELANG_TYPE_NAVIGATION") == "1"
+PIPESERVE = os.environ.get("FREEFLIGHT_PIPELANG_PIPESERVE")
 PYRIGHT = os.environ.get("FREEFLIGHT_PYRIGHT")
 CLANGD = os.environ.get("FREEFLIGHT_CLANGD")
 DOCKPIPE = os.environ.get("FREEFLIGHT_GO_DOCKPIPE")
@@ -22,9 +25,16 @@ def locations(*items):
 
 
 def command(language, *paths):
-    node = shutil.which("node")
-    assert node, "Node must be available on PATH"
-    return [node, str(WORKER), language, *map(str, paths)]
+    if LSP_BUNDLE:
+        lib = Path(LSP_BUNDLE).resolve() / "lib/freeflight"
+        node = lib / "node" / ("node.exe" if os.name == "nt" else "bin/node")
+        worker = lib / "lsp/worker.mjs"
+        assert node.is_file() and worker.is_file(), (node, worker)
+    else:
+        node = shutil.which("node")
+        assert node, "Node must be available on PATH"
+        worker = REPO / "workers/lsp/worker.mjs"
+    return [str(node), str(worker), language, *map(str, paths)]
 
 
 def query(client, root, language, operation, **arguments):
@@ -61,6 +71,46 @@ class LanguageNavigation(unittest.TestCase):
         self.directory = Path(temp.name).resolve()
         self.root = self.directory / "workspace"
         self.root.mkdir()
+
+    def test_node_lsp_startup(self):
+        entry = self.root / "Entry.pipe"
+        entry.write_text("module Example;\n", encoding="utf-8")
+        backend = self.directory / "server.cjs"
+        backend.write_text(r"""
+const parts = [];
+let initialized = false;
+process.stdin.on("data", (chunk) => {
+  if (initialized)
+    return;
+
+  parts.push(chunk);
+  const frame = Buffer.concat(parts);
+  const header = frame.indexOf("\r\n\r\n");
+  if (header < 0)
+    return;
+
+  const length = Number(frame.subarray(0, header).toString().split(": ")[1]);
+  if (frame.length < header + 4 + length)
+    return;
+
+  const request = JSON.parse(frame.subarray(header + 4, header + 4 + length));
+  const entry = new URL("Entry.pipe", request.params.rootUri + "/").href;
+  if (request.method !== "initialize" || request.params.initializationOptions.entryUri !== entry)
+    process.exit(3);
+
+  initialized = true;
+  const body = JSON.stringify({
+    jsonrpc: "2.0", id: request.id, result: { capabilities: {
+      positionEncoding: "utf-16", definitionProvider: true,
+      referencesProvider: true, workspaceSymbolProvider: true,
+    } },
+  });
+  process.stdout.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+});
+""", encoding="utf-8")
+        argv = command("pipelang", backend, Path(sys.executable).resolve(), entry, self.root)
+        with server(self.directory, [self.root], [self.root], argv, "pipelang") as client:
+            capability(client, self.root, "pipelang", "explicit-import-closure")
 
     def test_untrusted_root_and_unavailable_backend(self):
         labels = ("cpp", "python", "pipelang")
@@ -172,6 +222,70 @@ class LanguageNavigation(unittest.TestCase):
             self.assertEqual(query(client, self.root, language, "definition", **call), locations("Lib.pipe:3"))
             self.assertEqual(query(client, self.root, language, "references", **call,
                                    includeDeclaration=True), locations("Entry.pipe:4", "Lib.pipe:3"))
+
+    def check_pipelang_interface(self, root, entry, declaration, source, markers):
+        language = "pipelang"
+        argv = command(language, PIPE_SERVER, PIPE_COMPILER, root / entry, root / source)
+        name = "IHttpApplication"
+        declaration_line, declaration_character = anchor(root, declaration, f"Interface {name}", name)
+        declaration_point = {"file": declaration, "line": declaration_line, "character": declaration_character}
+        uses = [anchor(root, entry, marker, name) for marker in markers]
+        expected_uses = [{"file": entry, "line": line, "character": character} for line, character in uses]
+        with server(self.directory, [root], [root], argv, language) as client:
+            capability(client, root, language, "explicit-import-closure")
+            symbols = query(client, root, language, "workspaceSymbols", query=name, exact=True)
+            self.assertEqual(symbols, locations({**declaration_point, "name": name}))
+            for line, character in uses:
+                target = {"file": str(root / entry), "line": line, "character": character}
+                with self.subTest(operation="definition", file=entry, line=line + 1):
+                    self.assertEqual(query(client, root, language, "definition", **target),
+                                     locations(declaration_point))
+
+            points = [(entry, line, character) for line, character in uses]
+            points.append((declaration, declaration_line, declaration_character))
+            for file, line, character in points:
+                target = {"file": str(root / file), "line": line, "character": character}
+                for include_declaration in (False, True):
+                    with self.subTest(operation="references", file=file, line=line + 1,
+                                      include_declaration=include_declaration):
+                        expected = list(expected_uses)
+                        if include_declaration:
+                            expected.append(declaration_point)
+                        result = query(client, root, language, "references", **target,
+                                       includeDeclaration=include_declaration)
+                        self.assertCountEqual(result["items"], expected)
+                        self.assertFalse(result["truncated"])
+
+    @unittest.skipUnless(PIPE_SERVER and PIPE_COMPILER and PIPE_TYPE_NAVIGATION,
+                         "Set both PipeLang tool paths and FREEFLIGHT_PIPELANG_TYPE_NAVIGATION=1")
+    def test_pipelang_imported_interface(self):
+        declaration = self.root / "IHttpApplication.pipe"
+        declaration.write_text("""module Example.Http;
+public Interface IHttpApplication {
+    Result<int,string> Handle(int request);
+}
+""", encoding="utf-8")
+        entry = self.root / "Server.pipe"
+        entry.write_text("""module Example.Hosting;
+import Example.Http;
+
+public model Class Server {
+    private IHttpApplication application;
+
+    public Server(IHttpApplication app) {
+        application = app;
+    }
+}
+""", encoding="utf-8")
+        self.check_pipelang_interface(self.root, entry.name, declaration.name, ".",
+                                     ("IHttpApplication application", "IHttpApplication app)"))
+
+    @unittest.skipUnless(PIPE_SERVER and PIPE_COMPILER and PIPESERVE,
+                         "Set both PipeLang tool paths and FREEFLIGHT_PIPELANG_PIPESERVE")
+    def test_pipelang_pipeserve_interface(self):
+        self.check_pipelang_interface(Path(PIPESERVE).resolve(), "src/Hosting/Server.pipe",
+                                     "src/Http/IHttpApplication.pipe", "src",
+                                     ("IHttpApplication application", "IHttpApplication app,"))
 
     @unittest.skipUnless(PIPE_SERVER and PIPE_COMPILER and DOCKPIPE, "Set both PipeLang paths and the DockPipe root")
     def test_pipelang_dockpipe_workflow(self):

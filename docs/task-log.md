@@ -1782,3 +1782,14 @@ The staging core and trusted roots were unchanged. The same probe and live
 semantic queries passed inside workspace-write in a fresh managed session.
 Regression cases cover read-only cache navigation, fallback symlink refusal
 and Python exit status without child stderr.
+
+## 2026-12-12 Staging publication recovery
+
+Staging run 49055483912 stopped before publication. PR #82 shared a merge
+event with #81, whose head was the actual second parent. The collector now
+checks actual merge event IDs against the qualification-to-release ancestry
+path before validating parent identities. The recovery branch starts from
+staging to include the missing history in dev. Local Linux validation passed
+all 93 release.policy tests with umask 022. The default group-writable umask
+had failed the static delivery fixture. The recorded #82 merge failed the
+expected check, and a subsequent simulated promotion passed.

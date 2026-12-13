@@ -927,3 +927,10 @@ external adapters returned UTF-16 workspace symbols, definitions and references
 for Go and Python without changing startup trust. A Go call resolved across
 files with five uses. A Python call resolved within its module with one use.
 The session checkout stayed clean.
+
+### 2026-12-12 Promotion evidence recovery
+
+An offline replay of the recorded #82 timeline and commit rejected the
+indirect merge. A simulated subsequent promotion of a newly qualified
+source accepted only the new merge with #82 still in the history.
+Hosted staging publication and deployment remain unverified.

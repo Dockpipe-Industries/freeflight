@@ -108,11 +108,36 @@ class GitHubApiTests(unittest.TestCase):
         return {'sha': event['commit_id'], 'url': event['commit_url'],
                 'parents': [{'sha': sha, 'url': api.API + '/commits/' + sha} for sha in parents]}
 
+    def test_historical_merge_cannot_block_or_qualify_a_later_promotion(self):
+        pull, event = self.promotion_fixture()
+        pull['base']['ref'] = 'staging'
+        pull['head']['ref'] = 'dev'
+        previous = {**pull, 'number': 82}
+        old_sha = 'd' * 40
+        old_event = {**event, 'commit_id': old_sha, 'commit_url': api.API + '/commits/' + old_sha}
+        commit = self.commit_fixture(pull, event)
+        with (patch.object(api.subprocess, 'check_output', return_value=event['commit_id'] + '\n') as git,
+              patch.object(api, 'request', side_effect=[[old_event], [event], commit]) as request):
+            candidates = api.promotion_commits(pull['head']['sha'], event['commit_id'])
+            evidence = api.promotion_evidence([previous, pull], candidates)
+        git.assert_called_once_with(
+            ['git', 'rev-list', '--ancestry-path', pull['head']['sha'] + '..' + event['commit_id']], text=True)
+        self.assertEqual([item['number'] for item in evidence], [pull['number']])
+        self.assertEqual(request.call_count, 3)
+
+    def test_current_promotion_with_indirect_merge_still_fails(self):
+        pull, event = self.promotion_fixture()
+        commit = self.commit_fixture(pull, event)
+        pull['head']['sha'] = 'd' * 40
+        with patch.object(api, 'request', side_effect=[[event], commit]):
+            with self.assertRaisesRegex(ValueError, 'does not corroborate'):
+                api.promotion_evidence([pull], {event['commit_id']})
+
     def test_current_api_promotion_uses_authoritative_timeline_commit(self):
         pull, event = self.promotion_fixture()
         commit = self.commit_fixture(pull, event)
         with patch.object(api, 'request', side_effect=[[event], commit]) as request:
-            evidence = api.promotion_evidence([pull])
+            evidence = api.promotion_evidence([pull], {event['commit_id']})
         self.assertEqual(request.call_args_list[0].args, ('/issues/3/timeline?per_page=100&page=1',))
         self.assertEqual(request.call_args_list[1].args, ('/commits/' + 'b' * 40,))
         self.assertEqual(evidence[0]['merge_commit_sha'], 'b' * 40)
@@ -171,7 +196,7 @@ class GitHubApiTests(unittest.TestCase):
         variants[5]['base']['ref'] = 'dev'
         variants[5]['head']['ref'] = 'js/dev'
         with patch.object(api, 'request') as request:
-            self.assertEqual(api.promotion_evidence(variants), [])
+            self.assertEqual(api.promotion_evidence(variants, set()), [])
             request.assert_not_called()
 
     def test_promotion_rejects_missing_ambiguous_or_mismatched_events(self):
@@ -183,17 +208,17 @@ class GitHubApiTests(unittest.TestCase):
         for events in invalid:
             with self.subTest(events=events), patch.object(api, 'request', return_value=events):
                 with self.assertRaises(ValueError):
-                    api.promotion_evidence([pull])
+                    api.promotion_evidence([pull], {event['commit_id']})
 
     def test_promotion_paginates_and_rejects_exhausted_history(self):
         pull, event = self.promotion_fixture()
         page = [{'event': 'commented'}] * 100
         with patch.object(api, 'request', side_effect=[page, [event], self.commit_fixture(pull, event)]) as request:
-            self.assertEqual(api.promotion_evidence([pull])[0]['merge_commit_sha'], 'b' * 40)
+            self.assertEqual(api.promotion_evidence([pull], {event['commit_id']})[0]['merge_commit_sha'], 'b' * 40)
             self.assertEqual(request.call_args_list[1].args[0], '/issues/3/timeline?per_page=100&page=2')
         with patch.object(api, 'request', return_value=page) as request:
             with self.assertRaisesRegex(ValueError, 'exceeds bounded query'):
-                api.promotion_evidence([pull])
+                api.promotion_evidence([pull], {event['commit_id']})
             self.assertEqual(request.call_count, 10)
 
     def test_real_pr28_shape_allows_one_second_recording_delay(self):
@@ -207,7 +232,7 @@ class GitHubApiTests(unittest.TestCase):
         first = 'ea139acfd754f7afa2e24f18b46837dc8b15e4d4'
         commit['parents'][0] = {'sha': first, 'url': api.API + '/commits/' + first}
         with patch.object(api, 'request', side_effect=[[event], commit]):
-            self.assertEqual(api.promotion_evidence([pull])[0]['merge_commit_sha'], sha)
+            self.assertEqual(api.promotion_evidence([pull], {event['commit_id']})[0]['merge_commit_sha'], sha)
 
     def test_promotion_timestamp_bound_is_not_identity_substitute(self):
         pull, event = self.promotion_fixture()
@@ -215,7 +240,7 @@ class GitHubApiTests(unittest.TestCase):
             with self.subTest(timestamp=timestamp), patch.object(api, 'request', return_value=[{
                     **event, 'created_at': timestamp}]) as request:
                 with self.assertRaises(ValueError):
-                    api.promotion_evidence([pull])
+                    api.promotion_evidence([pull], {event['commit_id']})
                 self.assertEqual(request.call_count, 1)
         commit = self.commit_fixture(pull, event)
         wrong = [copy.deepcopy(commit) for _ in range(6)]
@@ -228,14 +253,14 @@ class GitHubApiTests(unittest.TestCase):
         for value in wrong:
             with self.subTest(commit=value), patch.object(api, 'request', side_effect=[[event], value]):
                 with self.assertRaisesRegex(ValueError, 'does not corroborate'):
-                    api.promotion_evidence([pull])
+                    api.promotion_evidence([pull], {event['commit_id']})
 
     def test_promotion_rejects_non_numeric_identifier_before_request(self):
         pull, _ = self.promotion_fixture()
         for number in ('../3', True, 0):
             with self.subTest(number=number), patch.object(api, 'request') as request:
                 with self.assertRaisesRegex(ValueError, 'Invalid promotion PR number'):
-                    api.promotion_evidence([{**pull, 'number': number}])
+                    api.promotion_evidence([{**pull, 'number': number}], set())
                 request.assert_not_called()
 
     def request_with_response(self, payload, **options):

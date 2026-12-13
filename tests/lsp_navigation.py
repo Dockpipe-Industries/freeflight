@@ -112,6 +112,15 @@ process.stdin.on("data", (chunk) => {
         with server(self.directory, [self.root], [self.root], argv, "pipelang") as client:
             capability(client, self.root, "pipelang", "explicit-import-closure")
 
+    def test_python_exit_reason(self):
+        backend = self.directory / "exiting.cjs"
+        backend.write_text('console.error("private diagnostic");\nprocess.exit(1);\n', encoding="utf-8")
+        with server(self.directory, [self.root], [self.root], command("python", backend), "python") as client:
+            result = client.tool("engine.capabilities", root=str(self.root), language="python")
+            self.assertTrue(result["isError"])
+            self.assertIn("Pyright exited with code 1", json.dumps(result))
+            self.assertNotIn("private diagnostic", json.dumps(result))
+
     def test_untrusted_root_and_unavailable_backend(self):
         labels = ("cpp", "python", "pipelang")
         for language in labels:

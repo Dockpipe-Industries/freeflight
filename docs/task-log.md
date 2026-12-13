@@ -1769,3 +1769,16 @@ locally, including the regression for the qualification job dependencies.
 The review follow-up moved the workflow structure check to `repo.check`,
 which already uses PyYAML. `development.test` passed all 23 remaining tests
 with Python's site packages disabled.
+
+## 2026-12-12 Managed session navigation
+
+The capability probe reproduced both failures. Opening the configured
+Go cache's `home/go/telemetry/mode` for writing returned EROFS. The Linux
+worker now reuses a private temporary cache on EROFS or EACCES. Pyright
+exited 1 with no signal or stderr. Socket name lookup returned EPERM and
+Node exposed generic Readable/Writable streams. Installed the existing
+descriptor adapter for Python and exit reporting alongside the Go change.
+The staging core and trusted roots were unchanged. The same probe and live
+semantic queries passed inside workspace-write in a fresh managed session.
+Regression cases cover read-only cache navigation, fallback symlink refusal
+and Python exit status without child stderr.

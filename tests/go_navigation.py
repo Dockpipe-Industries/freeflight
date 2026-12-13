@@ -4,9 +4,11 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 from navigation_client import GENERATED, REPO, server
 
@@ -95,6 +97,30 @@ class GoNavigation(unittest.TestCase):
             self.assertTrue(client.tool("engine.capabilities", root=root, language="go")["isError"])
             client.ok("workspace.open", root=root)
             self.assertEqual(client.query(self.root, "references", **point), refreshed)
+
+    @unittest.skipUnless(sys.platform == "linux" and os.getuid() != 0, "Requires Linux file permissions")
+    def test_read_only_cache(self):
+        self.cache.mkdir(mode=0o500)
+        self.addCleanup(self.cache.chmod, 0o700)
+        temporary = self.directory / "temporary"
+        temporary.mkdir(mode=0o700)
+        fallback = temporary / f"freeflight-go-{os.getuid()}"
+        with patch.dict(os.environ, TMPDIR=str(temporary)):
+            with server(self.directory, [self.root], [self.root], engine(self.cache)) as client:
+                point = location(str(self.consumer), 5, column(self.use, "Target"))
+                self.assertEqual(client.query(self.root, "definition", **point),
+                                 {"items": [location("lib/value.go", 2, 5)], "truncated": False})
+                self.assertEqual(len(client.query(self.root, "references", **point)["items"]), 2)
+                self.assertEqual(fallback.stat().st_mode & 0o777, 0o700)
+                mode = fallback / "home/go/telemetry/mode"
+                self.assertEqual(mode.read_text(encoding="utf-8"), "off\n")
+
+            fallback.rename(temporary / "original")
+            fallback.symlink_to(self.root, target_is_directory=True)
+            with server(self.directory, [self.root], [self.root], engine(self.cache)) as client:
+                result = client.tool("engine.capabilities", root=str(self.root), language="go")
+                self.assertIn("go_backend_unavailable", json.dumps(result))
+                self.assertFalse((self.root / "home").exists())
 
     def test_trust_backend_and_index_failures(self):
         cases = [

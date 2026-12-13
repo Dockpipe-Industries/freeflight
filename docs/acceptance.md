@@ -951,3 +951,17 @@ resolved a workflow use to `Client.pipe:42` with six caller references.
 The clangd worker required write access to its configured compilation database
 cache. Denying that write reproduced a separate engine error after startup.
 An existing window’s refresh was outside this backend check.
+## Roslyn warm snapshot measurement (2026-12-13)
+
+The large safe-source fixture now verifies a full reread after watcher overflow
+immediately before measuring warm queries. The direct definition must read only
+`Use.cs` and reuse three large snapshots. Workspace symbol lookup must reuse all
+four files without reading source bytes. Periodic revalidation still requires
+a full reread and the expected diagnostic after a timestamp-preserving edit.
+
+On Linux x86-64 with the pinned .NET SDK, a local timing experiment placed the
+priming query about 4.9 seconds after open began and the measured query at
+5.7 seconds. The previous fixture reproduced the Ubuntu ARM64 failure with
+23,068,787 bytes read and two snapshots reused. The revised fixture read
+56 bytes and reused three snapshots on the same worker. The experiment's
+delays are separate from the test suite.

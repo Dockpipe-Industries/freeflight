@@ -1,6 +1,7 @@
 import { constants } from "node:fs";
 import { spawn } from "node:child_process";
 import { access, lstat, mkdir, realpath, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
@@ -11,7 +12,7 @@ import { compactLocations, resultOptions, validPosition, within } from "../lsp/l
 const operations = ["workspaceSymbols", "definition", "references"];
 const capabilities = { languages: ["go"], operations, positionEncoding: "utf-16" };
 const goplsSymbolLimit = 100;
-const [goplsPath, goPath, moduleCache, cacheRoot] = process.argv.slice(2);
+const [goplsPath, goPath, moduleCache, configuredCache] = process.argv.slice(2);
 
 function failure(code, message) {
   return { code, message };
@@ -31,8 +32,51 @@ async function manifest(root, name) {
   }
 }
 
-async function backendEnvironment(workFile) {
-  if (![goplsPath, goPath, moduleCache, cacheRoot].every((path) => path && isAbsolute(path)) ||
+async function prepareCache(cacheRoot) {
+  const home = join(cacheRoot, "home");
+  const config = process.platform === "darwin" ? join(home, "Library", "Application Support") : home;
+  const telemetry = join(config, "go", "telemetry");
+  await mkdir(telemetry, { recursive: true, mode: 0o700 });
+  await writeFile(join(telemetry, "mode"), "off\n", { mode: 0o600 });
+  return { cacheRoot, home, config };
+}
+
+async function workerCache(root) {
+  try {
+    return await prepareCache(configuredCache);
+  } catch (error) {
+    if (process.platform !== "linux" || !["EROFS", "EACCES"].includes(error.code))
+      throw error;
+  }
+
+  // The host can terminate workers without running their finally blocks.
+  // Reuse one private cache and never follow a pre-created link in shared /tmp.
+  const parent = await realpath(tmpdir());
+  const uid = process.getuid();
+  const directory = await stat(parent);
+  const shared = (directory.mode & 0o022) !== 0;
+  if (shared && !(directory.mode & 0o1000))
+    throw new Error("Shared temporary directory must have the sticky bit");
+
+  const fallback = join(parent, `freeflight-go-${uid}`);
+  if (within(root, fallback) || within(fallback, root))
+    throw new Error("Temporary cache must be outside the workspace");
+
+  try {
+    await mkdir(fallback, { mode: 0o700 });
+  } catch (error) {
+    if (error.code !== "EEXIST")
+      throw error;
+  }
+  const info = await lstat(fallback);
+  if (!info.isDirectory() || info.uid !== uid || (info.mode & 0o077) !== 0)
+    throw new Error("Temporary cache must be a private directory");
+
+  return prepareCache(fallback);
+}
+
+async function backendEnvironment(root, workFile) {
+  if (![goplsPath, goPath, moduleCache, configuredCache].every((path) => path && isAbsolute(path)) ||
       !["go", "go.exe"].includes(basename(goPath).toLowerCase()))
     throw failure("go_backend_unavailable", "Configure absolute gopls, go, module-cache and worker-cache paths");
 
@@ -46,16 +90,9 @@ async function backendEnvironment(workFile) {
     throw failure("go_backend_unavailable", "The configured gopls or go executable is missing or inaccessible");
   }
 
-  // Route platform defaults (including Go telemetry) to a FreeFlight-owned directory.
-  const home = join(cacheRoot, "home");
-  const config = process.platform === "darwin" ? join(home, "Library", "Application Support") : home;
-  const telemetry = join(config, "go", "telemetry");
-  try {
-    await mkdir(telemetry, { recursive: true, mode: 0o700 });
-    await writeFile(join(telemetry, "mode"), "off\n", { mode: 0o600 });
-  } catch {
-    throw failure("go_backend_unavailable", "The configured Go worker cache is not writable");
-  }
+  const { cacheRoot, home, config } = await workerCache(root).catch(() => {
+    throw failure("go_backend_unavailable", "The Go worker cache is not writable");
+  });
 
   const env = {};
   for (const name of ["SystemRoot", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL"]) {
@@ -126,7 +163,7 @@ class Workspace {
     if (!workFile && !await manifest(this.#root, "go.mod"))
       throw failure("go_index_failed", "Select a Go module or workspace root containing go.mod or go.work");
 
-    const env = await backendEnvironment(workFile);
+    const env = await backendEnvironment(this.#root, workFile);
     await checkModule(this.#root, env);
     const rootUri = pathToFileURL(this.#root).href;
     let indexReady, backendFailure;

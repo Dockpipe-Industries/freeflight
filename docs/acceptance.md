@@ -919,3 +919,11 @@ and the exact promotion candidate require their separate CI results.
   and require the existing staging and production promotion evidence.
 - [x] The HTML theme selector restores saved modes and follows system changes
   in the pinned Chromium browser. Hosted Qt WebAssembly validation is pending.
+
+### 2026-12-12 Linux workspace-write navigation
+
+In a fresh DockPipe managed session, the installed staging core and updated
+external adapters returned UTF-16 workspace symbols, definitions and references
+for Go and Python without changing startup trust. A Go call resolved across
+files with five uses. A Python call resolved within its module with one use.
+The session checkout stayed clean.

@@ -59,7 +59,14 @@ def digest(path):
     return result.hexdigest()
 
 
-def promotion_evidence(pulls):
+def promotion_commits(source, target):
+    """Limit evidence to merges after qualification on the path to the release."""
+    commits = subprocess.check_output(
+        ['git', 'rev-list', '--ancestry-path', source + '..' + target], text=True)
+    return set(commits.splitlines())
+
+
+def promotion_evidence(pulls, candidates):
     """Recover merge commits from timeline events under the pinned 2026 API."""
     result = []
     for pull in pulls:
@@ -84,6 +91,10 @@ def promotion_evidence(pulls):
         require(isinstance(sha, str) and re.fullmatch('[a-f0-9]{40}', sha)
                 and event.get('commit_url') == API + '/commits/' + sha,
                 'Merge event commit or repository mismatch')
+        # Filter by the authoritative event, never the claimed PR head. A
+        # candidate with a mismatched second parent must still fail validation.
+        if sha not in candidates:
+            continue
         # GitHub records the timeline event separately from merging the PR.
         # Retain a conservative audit bound, not exact-second identity.
         try:
@@ -183,7 +194,7 @@ def collect():
                 break
         else:
             raise ValueError('Promotion history exceeds bounded query; review manually')
-    pulls = promotion_evidence(pulls)
+    pulls = promotion_evidence(pulls, promotion_commits(source, master))
     listing = request('/actions/runs/' + run_id + '/artifacts?per_page=100')
     require(listing['total_count'] <= 100, 'Unexpected artifact count')
     artifacts = [a for a in listing['artifacts'] if a['name'] in selected_platforms or a['name'] in EXTRAS]

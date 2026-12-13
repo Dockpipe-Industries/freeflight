@@ -98,3 +98,10 @@ head as second parent. The 60-second limit is a conservative review boundary, no
 an asserted GitHub guarantee. Invalid/backwards/larger delays, foreign URLs, wrong
 commits, non-merge commits and wrong parent identities fail closed. Existing source
 ancestry, identical-tree and unique-event gates continue to apply.
+
+The collector checks the merge event SHA against the Git ancestry path
+from the qualified source (exclusive) to the release target (inclusive).
+An older merge outside that path provides no evidence for this release.
+For a merge on the path, a wrong second parent still stops publication.
+Land a staging history sync in dev before opening the next promotion.
+Wait for successful CI and CodeQL push runs on the updated dev commit.

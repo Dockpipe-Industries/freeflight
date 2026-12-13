@@ -935,6 +935,22 @@ indirect merge. A simulated subsequent promotion of a newly qualified
 source accepted only the new merge with #82 still in the history.
 Hosted staging publication and deployment remain unverified.
 
+## MCP discovery compatibility (2026-12-13)
+
+On Linux x86-64, the Codex Desktop 0.177.1 app server rejected the previous
+FreeFlight response to its initial MCP 2026-07-28 `server/discover` request.
+Replaying the exchange with either cache field alone still failed. With both
+fields present the client recognized discovery. The corrected local build
+returned private, immediately stale hints on discovery and tool listing.
+
+A fresh instance of Desktop's bundled app server with an isolated copy of
+the FreeFlight registration reported ready, enumerated seven tools, and
+executed calls against the installed binary. C++ resolved `Server::call` to
+`src/server.cpp:379` and its scoped reference to `src/main.cpp:202`. PipeLang
+resolved a workflow use to `Client.pipe:42` with six caller references.
+The clangd worker required write access to its configured compilation database
+cache. Denying that write reproduced a separate engine error after startup.
+An existing window’s refresh was outside this backend check.
 ## Roslyn warm snapshot measurement (2026-12-13)
 
 The large safe-source fixture now verifies a full reread after watcher overflow

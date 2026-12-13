@@ -1794,6 +1794,19 @@ all 93 release.policy tests with umask 022. The default group-writable umask
 had failed the static delivery fixture. The recorded #82 merge failed the
 expected check, and a subsequent simulated promotion passed.
 
+## 2026-12-13
+
+- Traced the Desktop stdio probe and reproduced the discovery failure on the
+  previous installation. Added the [MCP caching hints](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching)
+  for modern discovery and listing. Preserved the legacy handshake, tool call
+  envelopes, startup authorization and worker configuration.
+- Verified the modern regression failed before the change. DockPipe
+  `repo.check`, `lint`, `core.build`, `core.test` and `integration.test` passed on Linux x86-64
+  (24 protocol tests and the process suite). Covered both supported legacy
+  revisions, fallback negotiation, capability advertisement, listing and calls.
+- Replaced only the local executable with rollback retained. Verified unchanged
+  configuration hashes and real Desktop app-server calls as recorded in
+  [acceptance](acceptance.md#mcp-discovery-compatibility-2026-12-13).
 ## 2026-12-13 — Roslyn warm snapshot test
 
 - Reproduced the [ARM64 qualification failure](https://github.com/Dockpipe-Industries/freeflight/actions/runs/49074272604/job/150954657173)

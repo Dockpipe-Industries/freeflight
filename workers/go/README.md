@@ -19,7 +19,11 @@ This engine is opt-in on the development branch. Use Node 22 or newer and a
 compatible installed gopls and Go toolchain. Local qualification used gopls
 0.23.0 and Go 1.26.10. Prepopulate the Go module cache through your normal
 provisioning process. Choose a dedicated writable cache outside the indexed
-workspace. All worker arguments below are absolute paths.
+workspace. On Linux, if cache initialization returns EROFS or EACCES, the
+worker uses a private `freeflight-go-<uid>` directory under the system temporary
+directory. It reuses this cache across sessions and keeps the configured
+module cache and offline policy. A shared writable temporary parent needs
+the sticky bit. All worker arguments below are absolute paths.
 
 ```json
 {

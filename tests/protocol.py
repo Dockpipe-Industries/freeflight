@@ -47,15 +47,38 @@ class ProtocolTests(unittest.TestCase):
         return result
 
     def test_modern_discovery_and_tools(self):
-        result = self.call("server/discover")["result"]
-        self.assertEqual(result["resultType"], "complete")
-        self.assertEqual(result["supportedVersions"], ["2026-07-28"])
-        tools = self.call("tools/list")["result"]["tools"]
+        # Dual-era stdio clients probe discovery before any legacy initialize.
+        self.sequence = -1
+        metadata = {
+            **META,
+            "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "1"},
+            "io.modelcontextprotocol/clientCapabilities": {"elicitation": {"form": {}, "url": {}}},
+        }
+        discovery = self.call("server/discover", {"_meta": metadata}, modern=False)["result"]
+        self.assertEqual(discovery["supportedVersions"], ["2026-07-28"])
+        self.assertEqual(discovery["capabilities"], {"tools": {}})
+        listing = self.call("tools/list")["result"]
+        for response in (discovery, listing):
+            self.assertEqual(response["resultType"], "complete")
+            self.assertIs(type(response["ttlMs"]), int)
+            self.assertEqual(response["ttlMs"], 0)
+            self.assertEqual(response["cacheScope"], "private")
+            identity = response["_meta"]["io.modelcontextprotocol/serverInfo"]
+            self.assertEqual(identity["name"], "freeflight")
+            self.assertTrue(identity["version"])
+
+        tools = listing["tools"]
         self.assertEqual([tool["name"] for tool in tools],
                          ["workspace.discover", "workspace.list", "workspace.open", "workspace.close",
                           "workspace.clientRoots", "engine.capabilities", "semantic.query"])
         self.assertTrue(tools[0]["annotations"]["readOnlyHint"])
         self.assertFalse(tools[2]["annotations"]["readOnlyHint"])
+
+        call = self.tool("workspace.list")
+        self.assertEqual(call["resultType"], "complete")
+        self.assertEqual(call["structuredContent"]["allowedRoots"], [str(self.root)])
+        self.assertNotIn("ttlMs", call)
+        self.assertNotIn("cacheScope", call)
 
     def test_dual_content_payload_ownership(self):
         worker = self.root / "payload.py"
@@ -434,14 +457,33 @@ for line in sys.stdin:
         # tearDown closes stdin with this roots request unanswered; bounded EOF.
 
     def test_legacy_initialization(self):
-        self.assertIn("error", self.call("tools/list", modern=False))
-        result = self.call("initialize", {"protocolVersion": "2025-11-25",
-                                         "capabilities": {},
-                                         "clientInfo": {"name": "test", "version": "1"}}, False)
-        self.assertEqual(result["result"]["protocolVersion"], "2025-11-25")
-        self.process.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
-        self.process.stdin.flush()
-        self.assertIn("tools", self.call("tools/list", modern=False)["result"])
+        for requested, expected in (("2025-06-18", "2025-06-18"),
+                                    ("2025-11-25", "2025-11-25"),
+                                    ("2099-01-01", "2025-11-25")):
+            with self.subTest(requested=requested):
+                self.restart(["--config", str(self.config)])
+                self.assertIn("error", self.call("tools/list", modern=False))
+                params = {
+                    "protocolVersion": requested,
+                    "capabilities": {},
+                    "clientInfo": {"name": "test", "version": "1"},
+                }
+                result = self.call("initialize", params, modern=False)["result"]
+                self.assertEqual(result["protocolVersion"], expected)
+                self.assertEqual(result["capabilities"], {"tools": {}})
+                self.assertEqual(result["serverInfo"]["name"], "freeflight")
+                notification = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+                self.process.stdin.write(json.dumps(notification) + "\n")
+                self.process.stdin.flush()
+
+                listing = self.call("tools/list", modern=False)["result"]
+                self.assertIn("workspace.list", [tool["name"] for tool in listing["tools"]])
+                call = self.call("tools/call", {"name": "workspace.list"}, modern=False)["result"]
+                self.assertEqual(call["structuredContent"]["allowedRoots"], [str(self.root)])
+                for response in (result, listing, call):
+                    self.assertNotIn("resultType", response)
+                    self.assertNotIn("ttlMs", response)
+                    self.assertNotIn("cacheScope", response)
 
     def test_bad_version_and_missing_metadata(self):
         response = self.call("server/discover", {"_meta": {**META,

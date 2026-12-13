@@ -120,6 +120,14 @@ int runMain(const std::vector<std::string> &argv) {
             }
             send({{"jsonrpc", "2.0"}, {"id", id}, {"result", value}});
         };
+        // MCP requires cache hints on modern discovery and list results only.
+        auto discoveryResult = [&](const Json &id, Json value, bool modern) {
+            if (modern) {
+                value["ttlMs"] = 0;
+                value["cacheScope"] = "private";
+            }
+            result(id, std::move(value), modern);
+        };
         std::mutex queueMutex;
         std::condition_variable ready;
         std::deque<std::shared_ptr<Job>> queue;
@@ -325,10 +333,10 @@ int runMain(const std::vector<std::string> &argv) {
                     error(id, -32602, "Protocol metadata required");
                     continue;
                 }
-                result(id,
-                       {{"supportedVersions", {version}},
-                        {"capabilities", {{"tools", Json::object()}}}},
-                       true);
+                discoveryResult(id,
+                                {{"supportedVersions", {version}},
+                                 {"capabilities", {{"tools", Json::object()}}}},
+                                true);
             } else if (method == "initialize") {
                 if (modern || !params.contains("protocolVersion") ||
                     !params["protocolVersion"].is_string() || !params.contains("capabilities") ||
@@ -357,7 +365,7 @@ int runMain(const std::vector<std::string> &argv) {
             } else if (!modern && !initialized) {
                 error(id, -32600, "Initialize before making legacy requests");
             } else if (method == "tools/list") {
-                result(id, {{"tools", server.tools()}}, modern);
+                discoveryResult(id, {{"tools", server.tools()}}, modern);
             } else if (method == "tools/call") {
                 if (!params.contains("name") || !params["name"].is_string() ||
                     (params.contains("arguments") && !params["arguments"].is_object())) {

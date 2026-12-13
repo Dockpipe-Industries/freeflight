@@ -1793,3 +1793,15 @@ staging to include the missing history in dev. Local Linux validation passed
 all 93 release.policy tests with umask 022. The default group-writable umask
 had failed the static delivery fixture. The recorded #82 merge failed the
 expected check, and a subsequent simulated promotion passed.
+
+## 2026-12-13 — Roslyn warm snapshot test
+
+- Reproduced the [ARM64 qualification failure](https://github.com/Dockpipe-Industries/freeflight/actions/runs/49074272604/job/150954657173)
+  locally by crossing the five-second snapshot lifetime between two queries.
+  Reusing an indirect input leaves its original validation time intact.
+- Moved the existing watcher overflow and full reread ahead of warm measurements.
+  Kept exact byte and reuse assertions, checked the refreshed definition, and
+  removed the fixed settling sleep. Worker behavior and limits are unchanged.
+- On Linux x86-64, DockPipe `repo.check` and `workers.roslyn` passed with the
+  pinned SDK, including safe-source and trusted project tests. The controlled
+  timing comparison is in [acceptance](acceptance.md#roslyn-warm-snapshot-measurement-2026-12-13).

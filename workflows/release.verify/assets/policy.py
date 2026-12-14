@@ -15,7 +15,7 @@ REPO = 'Dockpipe-Industries/freeflight'
 QUALIFICATION_BRANCH = 'dev'
 PROMOTIONS = {'master': 'staging', 'staging': 'dev'}
 PLATFORMS = {'native-ubuntu-24.04': 'linux-x64', 'native-ubuntu-24.04-arm': 'linux-arm64',
-             'native-windows-2022': 'win-x64', 'native-macos-15': 'osx-arm64'}
+             'native-windows-2022': 'win-x64', 'native-macos-26': 'osx-arm64'}
 EXTRAS = {'qt-wasm-site-staging', 'qt-wasm-site-production', 'qt-site-container-staging',
           'qt-site-container-production', 'qt-corresponding-sources', 'qt-site-audit-staging', 'qt-site-audit-production'}
 

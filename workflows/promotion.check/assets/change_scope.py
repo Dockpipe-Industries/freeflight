@@ -20,7 +20,7 @@ QUALIFICATION_JOBS = {
     "Promotion policy",
     "Disposable static bootstrap",
     *(f"Qualify ({runner})" for runner in (
-        "ubuntu-24.04", "windows-2022", "macos-15", "ubuntu-24.04-arm", "ubuntu-22.04"
+        "ubuntu-24.04", "windows-2022", "macos-26", "ubuntu-24.04-arm", "ubuntu-22.04"
     )),
     "Qt WebAssembly site (staging)",
     "Qt WebAssembly site (production)",

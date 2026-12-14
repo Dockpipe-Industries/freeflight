@@ -43,10 +43,29 @@ def http(port, path='/', headers=None):
         return error.code, error.read()
 
 
+def install_fixture_packages():
+    # The fixture only needs Ubuntu packages. Unrelated runner feeds can fail independently.
+    sources = Path('/etc/apt/sources.list.d/ubuntu.sources')
+    if not sources.is_file():
+        sources = Path('/etc/apt/sources.list')
+
+    apt = [
+        'apt-get',
+        '-o', f'Dir::Etc::sourcelist={sources}',
+        '-o', 'Dir::Etc::sourceparts=-',
+        '-o', 'APT::Get::List-Cleanup=false',
+        '-o', 'Acquire::Retries=3',
+    ]
+    subprocess.run([*apt, 'update', '--error-on=any'], check=True, timeout=120)
+
+    packages = ['nginx', 'openssh-server', 'openssh-client']
+    subprocess.run([*apt, 'install', '-y', '--no-install-recommends', *packages],
+                   check=True, timeout=120, env={**os.environ, 'DEBIAN_FRONTEND': 'noninteractive'})
+
+
 def main():
-    run(['apt-get', 'update'])
-    run(['apt-get', 'install', '-y', '--no-install-recommends', 'nginx', 'openssh-server', 'openssh-client'],
-        env={**os.environ, 'DEBIAN_FRONTEND': 'noninteractive'})
+    install_fixture_packages()
+
     work = Path(tempfile.mkdtemp(prefix='freeflight-ci-'))
     work.chmod(0o700)
     # These keys exist only in this disposable runner and never become artifacts.

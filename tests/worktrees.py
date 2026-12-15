@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 from go_navigation import engine
-from lsp_navigation import CLANGD, command
+from lsp_navigation import CLANGD, capability, command, query
 from navigation_client import GENERATED, configured_server
 
 
@@ -64,6 +64,75 @@ class Worktrees(unittest.TestCase):
     def denied(self, client, path):
         result = client.tool("workspace.open", root=str(path))
         self.assertTrue(result.get("isError"), result)
+
+    def test_nested_project_registration(self):
+        self.initialize()
+        with configured_server(self.base, [self.repo], [], {}) as client:
+            self.add(client)
+            child = self.first / "project"
+            child.mkdir()
+            client.ok("workspace.open", root=str(child))
+            self.denied(client, self.first.parent)
+            git(self.repo, "worktree", "remove", "--force", str(self.first))
+            child.mkdir(parents=True)
+            self.denied(client, child)
+            active = client.ok("workspace.list")["workspaces"]
+            self.assertNotIn(str(child), [item["root"] for item in active])
+
+    @unittest.skipUnless(CLANGD, "Requires clangd")
+    def test_shared_commands_and_independent_repository(self):
+        self.initialize()
+        other = self.base / "independent"
+        git(self.base, "init", str(other))
+        (other / "lib.cpp").write_text("\n" * 3 + "int Target() { return 3; }\nint Use() { return Target(); }\n")
+        cache = self.base / "cache"
+        engines = {"cpp": command("cpp", CLANGD, "auto", cache)}
+        with configured_server(self.base, None, [self.repo, other], engines) as client:
+            self.add(client)
+            for owner in (self.repo, other):
+                build = owner / "arbitrary" / "nested" / "configuration"
+                build.mkdir(parents=True)
+                source = str(owner / "lib.cpp")
+                record = {"directory": str(build), "file": source,
+                          "arguments": ["c++", "-I" + str(owner), "-c", source]}
+                records = [record]
+                if owner == self.repo:
+                    # A namesake inside a different Git repository must never be rebased.
+                    nested = owner / "nested"
+                    git(owner, "init", str(nested))
+                    for checkout in (nested, self.first / "nested", self.second / "nested"):
+                        checkout.mkdir(exist_ok=True)
+                        (checkout / "other.cpp").write_text("int Unrelated;\n")
+                    foreign = str(nested / "other.cpp")
+                    records.append({"directory": str(build), "file": foreign,
+                                    "arguments": ["c++", "-c", foreign]})
+                (build / "compile_commands.json").write_text(json.dumps(records))
+
+            for root, line in [(self.first, 1), (self.second, 2), (other, 3), (self.first, 1)]:
+                client.ok("workspace.open", root=str(root))
+                capability(client, root, "cpp", "compilation-database")
+                if root != other:
+                    status = client.ok("engine.capabilities", root=str(root), language="cpp")
+                    self.assertIn("Skipped 1", status["loadWarnings"][0])
+                symbols = query(client, root, "cpp", "workspaceSymbols", query="Target", exact=True)
+                declaration = {"file": "lib.cpp", "line": line, "character": 4}
+                self.assertEqual(symbols["items"], [dict(declaration, name="Target")])
+                use = {"file": "lib.cpp", "line": line + 1, "character": len("int Use() { return ")}
+                self.assertEqual(query(client, root, "cpp", "definition", **use)["items"], [declaration])
+                self.assertEqual(query(client, root, "cpp", "references", **declaration)["items"], [use])
+
+            staged = list(cache.glob("*/compile_commands.json"))
+            self.assertEqual(len(staged), 3)
+            sources = set()
+            for database in staged:
+                record, = json.loads(database.read_text(encoding="utf-8"))
+                source = Path(record["file"])
+                sources.add(source.parent)
+                self.assertEqual(record["arguments"], ["c++", "-I" + str(source.parent), "-c", str(source)])
+            self.assertEqual(sources, {self.first, self.second, other})
+            result = client.tool("semantic.query", language="cpp", root=str(self.first),
+                                 operation="definition", arguments={"file": "../independent/lib.cpp"})
+            self.assertTrue(result["isError"])
 
     def test_membership(self):
         self.initialize()

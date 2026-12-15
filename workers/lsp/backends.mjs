@@ -52,11 +52,11 @@ async function requireWorkspacePath(root, path, isDirectory) {
   return candidate;
 }
 
-async function clangdDatabase(root, database, cache, associations) {
+async function clangdDatabase(root, database, cache, associations, context) {
   if (!cache || !isAbsolute(cache))
     throw new Error("Configure an absolute clangd cache path");
 
-  const selected = await selectCommands(root, database, associations);
+  const { selected, skipped } = await selectCommands(root, database, associations, context, cache);
   const entry = selected[0].file;
   const digest = createHash("sha256").update(root).digest("hex");
   const directory = join(cache, digest);
@@ -68,7 +68,7 @@ async function clangdDatabase(root, database, cache, associations) {
   } finally {
     await rm(temporary, { force: true });
   }
-  return { directory, entry };
+  return { directory, entry, skipped };
 }
 
 export function languageId(language, file) {
@@ -85,7 +85,7 @@ export function sourceFile(language, file) {
   return file.endsWith(".pipe");
 }
 
-export async function configureBackend(language, args, root) {
+export async function configureBackend(language, args, root, context) {
   const env = isolatedEnvironment();
   if (language === "python") {
     await requireFile(args[0], "Pyright language-server module");
@@ -116,7 +116,8 @@ export async function configureBackend(language, args, root) {
       throw new Error("C++ takes clangd, a compilation database and a cache path");
 
     await requireFile(args[0], "clangd executable", true);
-    const { directory, entry } = await clangdDatabase(root, args[1], args[2], args.slice(3));
+    const { directory, entry, skipped } = await clangdDatabase(root, args[1], args[2], args.slice(3), context);
+    env.XDG_CACHE_HOME = directory;
     return {
       name: "clangd",
       executable: args[0],
@@ -125,6 +126,7 @@ export async function configureBackend(language, args, root) {
       env,
       entry,
       coverage: "compilation-database",
+      skipped,
     };
   }
 

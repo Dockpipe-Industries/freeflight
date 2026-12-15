@@ -1,5 +1,6 @@
-import { opendir, realpath, stat } from "node:fs/promises";
-import { isAbsolute, join, sep } from "node:path";
+import { checkoutPaths, containerPaths, mount, translate } from "./compile-paths.mjs";
+import { lstat, opendir, realpath, stat } from "node:fs/promises";
+import { dirname, isAbsolute, join, sep } from "node:path";
 import { readBoundedBytes } from "./documents.mjs";
 import { within } from "./locations.mjs";
 
@@ -26,58 +27,82 @@ async function canonicalPath(path, directory = false) {
   }
 }
 
-/** Only an exact startup association overrides the default, even if its build is missing. */
-async function databaseForRoot(root, fallback, associations) {
-  if (associations.length % 2 || associations.length > 32 || !associations.every(isAbsolute))
-    throw new Error("Supply up to 16 absolute C++ workspace root and build directory pairs");
+/** Bind external databases and optional container mounts to exact operator-selected projects. */
+async function databaseForRoot(root, fallback, associations, repository) {
+  if (associations.length > 16 * 5)
+    throw new Error("Supply at most 16 workspace build associations");
+  const configured = new Map();
+  for (let index = 0; index < associations.length;) {
+    const container = associations[index] === "--container";
+    if (container)
+      index++;
+    const workspace = associations[index++];
+    const build = associations[index++];
+    if (!workspace || !build || !isAbsolute(workspace) || !isAbsolute(build) || configured.size >= 16)
+      throw new Error("Supply up to 16 absolute C++ workspace root and build directory pairs");
 
-  let match;
-  for (let index = 0; index < associations.length; index += 2) {
-    if (await canonicalPath(associations[index]) !== root)
+    const canonical = await canonicalPath(workspace, true);
+    const mappings = [];
+    if (container) {
+      const sourcePrefix = associations[index++];
+      const buildPrefix = associations[index++];
+      if (!sourcePrefix || !buildPrefix)
+        throw new Error("Supply container source and build prefixes");
+      mappings.push(mount(sourcePrefix, root), mount(buildPrefix, build));
+      if (sourcePrefix === buildPrefix || mappings[0].style !== mappings[1].style)
+        throw new Error("Supply distinct container prefixes in the same path syntax");
+      mappings.sort((left, right) => right.prefix.length - left.prefix.length);
+    }
+    if (!canonical)
       continue;
-    if (match)
+    if (configured.has(canonical))
       throw new Error("Configure only one C++ build directory for this workspace root");
-    match = join(associations[index + 1], filename);
+    configured.set(canonical, { database: join(build, filename), mappings });
   }
-  return match ?? fallback;
+  return configured.get(root) ?? { database: fallback, mappings: [], inherited: configured.get(repository) };
 }
 
-/** Inspect common CMake layouts without walking parents, sibling checkouts or arbitrary subtrees. */
-async function discover(root) {
+/** Walk bounded project metadata without following directory links or indexing another repository. */
+async function discover(root, cache, budget) {
   const candidates = new Set();
-  async function inspect(directory) {
-    const path = await canonicalPath(join(directory, filename));
+  const pending = [root];
+  while (pending.length) {
+    const directory = pending.pop();
+    const children = await opendir(directory).catch(() => {
+      throw new Error("Cannot scan project directories. Check permissions or configure a database explicitly.");
+    });
+    const subdirectories = [];
+    let database;
+    let boundary = false;
+    for await (const child of children) {
+      if (--budget.entries < 0)
+        throw new Error("Compilation database discovery entry limit exceeded. Configure a build explicitly.");
+      if (child.name === ".git") {
+        boundary = directory !== root;
+        continue;
+      }
+      const path = join(directory, child.name);
+      if (child.name === filename)
+        database = path;
+      else if (child.isDirectory() && path !== cache)
+        subdirectories.push(path);
+    }
+    if (boundary)
+      continue;
+    for (const child of subdirectories)
+      pending.push(child);
+    if (!database)
+      continue;
+    const path = await canonicalPath(database);
     if (!path)
-      return;
-    if (!within(root, path))
-      throw new Error("Discovered compile_commands.json leaves the workspace. Configure the external build explicitly.");
+      throw new Error("Broken compile_commands.json link. Regenerate the database.");
+    if (!within(root, path) || within(cache, path))
+      throw new Error("Discovered compile_commands.json leaves the workspace or enters the cache. Configure the external build explicitly.");
     candidates.add(path);
     if (candidates.size > 8)
       throw new Error("Too many compilation databases. Configure one build directory explicitly.");
   }
-
-  await inspect(root);
-  await inspect(join(root, "bin", ".local", "build"));
-  for (const layout of ["build", "out/build"]) {
-    const directory = await canonicalPath(join(root, layout), true);
-    if (!directory)
-      continue;
-    if (!within(root, directory))
-      throw new Error("CMake build directory leaves the workspace. Configure the external build explicitly.");
-
-    await inspect(directory);
-    let count = 0;
-    const children = await opendir(directory).catch(() => {
-      throw new Error("Cannot scan the CMake build directory. Check permissions or configure a database.");
-    });
-    for await (const child of children) {
-      if (++count > 256)
-        throw new Error("CMake discovery entry limit exceeded. Configure one build directory explicitly.");
-      if (child.isDirectory())
-        await inspect(join(directory, child.name));
-    }
-  }
-  return candidates;
+  return [...candidates].sort();
 }
 
 async function readCommands(path, remaining) {
@@ -101,7 +126,7 @@ async function readCommands(path, remaining) {
 
 function validCommand(record) {
   if (typeof record?.file !== "string" || !record.file ||
-      typeof record.directory !== "string" || !isAbsolute(record.directory))
+      typeof record.directory !== "string" || !record.directory)
     return false;
 
   if (record.arguments !== undefined) {
@@ -113,47 +138,104 @@ function validCommand(record) {
   return typeof record.command === "string" && record.command.trim().length > 0;
 }
 
-async function workspaceCommands(root, records) {
+// A registered checkout is evidence only for its own files. A nested Git
+// repository can have an unrelated file with the same relative name.
+async function ownedSource(root, file, checked) {
+  const visited = [];
+  let owned = true;
+  for (let directory = dirname(file); directory !== root; directory = dirname(directory)) {
+    if (checked.has(directory)) {
+      owned = checked.get(directory);
+      break;
+    }
+    if (!within(root, directory) || dirname(directory) === directory)
+      return false;
+    visited.push(directory);
+    try {
+      await lstat(join(directory, ".git"));
+      owned = false;
+      break;
+    } catch (error) {
+      if (error.code !== "ENOENT")
+        throw new Error("Cannot determine source repository. Check project directory permissions.");
+    }
+  }
+  for (const directory of visited)
+    checked.set(directory, owned);
+  return owned;
+}
+
+async function workspaceCommands(root, records, context, mappings) {
+  const checked = new Map();
   const selected = [];
   const directories = new Map();
   for (const record of records) {
-    if (!validCommand(record))
+    if (!validCommand(record) || (!mappings.length && !isAbsolute(record.directory)))
       throw new Error("Invalid compile command. Supply an absolute directory, file and command or arguments.");
 
-    // Resolve a symlinked working directory before interpreting relative parent segments.
-    if (!directories.has(record.directory))
-      directories.set(record.directory, await canonicalPath(record.directory, true));
-    const directory = directories.get(record.directory);
-    if (!directory)
-      continue;
-
-    // Preserve symlink/.. components for the filesystem. Lexical normalization
-    // could otherwise turn an external file into an unrelated in-root path.
-    const path = isAbsolute(record.file) ? record.file : `${directory}${sep}${record.file}`;
-    const source = await canonicalPath(path);
-    if (!source || !within(root, source) || !cppSource(source))
-      continue;
-
-    try {
-      if ((await stat(source)).isFile())
-        selected.push({ ...record, file: source });
-    } catch {
-      throw new Error("Cannot inspect a compilation database source. Check permissions and regenerate the database.");
+    let paths = record;
+    if (mappings.length) {
+      paths = containerPaths(record, mappings);
+      if (!paths.directory || !paths.file)
+        continue;
     }
+    if (!directories.has(paths.directory))
+      directories.set(paths.directory, await canonicalPath(paths.directory, true));
+    let directory = directories.get(paths.directory);
+    if (!directory || (mappings.length && directory !== paths.directory))
+      continue;
+
+    // Resolve symlink/.. on disk before making any checkout identity decision.
+    const path = isAbsolute(paths.file) ? paths.file : directory + sep + paths.file;
+    let source = await canonicalPath(path);
+    if (!source || !cppSource(source) || (mappings.length && source !== path))
+      continue;
+
+    let translations = mappings;
+    const { repository, checkout } = context;
+    if (!within(root, source) && repository && !mappings.length) {
+      const local = checkoutPaths(repository, checkout, directory, source);
+      if (!local || !within(root, local.file) ||
+          !(await ownedSource(repository, source, checked)))
+        continue;
+      source = await canonicalPath(local.file);
+      const localDirectory = await canonicalPath(local.directory, true);
+      if ((localDirectory && localDirectory !== local.directory) || source !== local.file)
+        continue;
+      directory = localDirectory ?? directory;
+      translations = [mount(repository, checkout)];
+    }
+    if (!within(root, source) || !(await ownedSource(root, source, checked)) ||
+        !(await stat(source)).isFile())
+      continue;
+    if (translations.length)
+      selected.push(translate(record, translations, directory, source));
+    else
+      selected.push({ ...record, file: source });
   }
   return selected;
 }
 
-/** Select a single usable database for a trusted, canonical workspace. Never rebase foreign paths. */
-export async function selectCommands(root, fallback, associations) {
+/** Combine disjoint projects, rejecting overlapping build variants and foreign sources. */
+export async function selectCommands(root, fallback, associations, context, cache) {
   if (fallback !== "auto" && !isAbsolute(fallback))
     throw new Error("Configure an absolute compilation database path or auto");
 
-  const database = await databaseForRoot(root, fallback, associations);
-  let candidates;
+  const { repository, checkout } = context;
+  const selection = await databaseForRoot(root, fallback, associations, repository);
+  const budget = { entries: context.resources.maxDirectoryEntries };
+  let { database, mappings } = selection;
+  let candidates = [];
   if (database === "auto") {
-    candidates = await discover(root);
-  } else {
+    candidates = await discover(root, cache, budget);
+    if (!candidates.length && repository && checkout === root) {
+      if (selection.inherited)
+        ({ database, mappings } = selection.inherited);
+      else
+        candidates = await discover(repository, cache, budget);
+    }
+  }
+  if (database !== "auto") {
     const path = await canonicalPath(database);
     if (!path)
       throw new Error("Configured compilation database missing. " + guidance);
@@ -161,24 +243,27 @@ export async function selectCommands(root, fallback, associations) {
   }
 
   let remaining = maximumBytes;
-  let selected;
-  let hasRecords = false;
+  const selected = [];
+  const sources = new Set();
+  let count = 0;
   for (const path of candidates) {
     const { records, bytes } = await readCommands(path, remaining);
     remaining -= bytes;
-    hasRecords ||= records.length > 0;
-    const commands = await workspaceCommands(root, records);
-    if (!commands.length)
-      continue;
-    if (selected)
-      throw new Error("Multiple matching compilation databases. Configure one build directory explicitly.");
-    selected = commands;
+    count += records.length;
+    if (count > context.resources.maxFiles)
+      throw new Error("Compilation database exceeds maxFiles. Select a smaller project or build.");
+    const commands = await workspaceCommands(root, records, context, mappings);
+    if (commands.some(command => sources.has(command.file)))
+      throw new Error("Multiple matching compilation databases cover the same source. Configure one build directory explicitly.");
+    for (const command of commands) {
+      sources.add(command.file);
+      selected.push(command);
+    }
   }
-
-  if (selected)
-    return selected;
-  if (!hasRecords)
+  if (selected.length)
+    return { selected, skipped: count - selected.length };
+  if (!count)
     throw new Error("No compile commands found. " + guidance);
   throw new Error("No usable in-workspace sources. Check for stale checkout paths or container-only " +
-    "source and working directories. Use host-visible paths. " + guidance);
+    "source and working directories. Supply --container mappings or host-visible paths. " + guidance);
 }

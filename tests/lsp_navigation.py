@@ -1,7 +1,7 @@
 """Exact fixture and real-source checks for optional LSP navigation engines."""
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import shutil
 import sys
 import tempfile
@@ -185,6 +185,46 @@ process.stdin.on("data", (chunk) => {
             error = result["structuredContent"]["error"]
             self.assertEqual(error["code"], "lsp_backend_unavailable")
             self.assertIn(message, error["message"])
+
+    @unittest.skipUnless(CLANGD, "Requires clangd")
+    def test_cpp_container_and_monorepo(self):
+        external = self.directory / "external"
+        external.mkdir()
+        source = self.root / "unit.cpp"
+        source.write_text("int Mounted() { return 2; }\n")
+        foreign = PurePosixPath("/") / self.directory.name
+        container_source = foreign / "sources"
+        container_build = foreign / "artifacts"
+        unit = str(container_source / source.name)
+        record = {"directory": str(container_build), "file": unit,
+                  "command": f'c++ -I"{container_source}" -c "{unit}"'}
+        database = external / "compile_commands.json"
+        database.write_text(json.dumps([record]))
+        cache = self.directory / "cache"
+        argv = command("cpp", CLANGD, "auto", cache, "--container", self.root, external,
+                       container_source, container_build)
+        with server(self.directory, [self.root], [self.root], argv, "cpp") as client:
+            capability(client, self.root, "cpp", "compilation-database")
+            symbols = query(client, self.root, "cpp", "workspaceSymbols", query="Mounted", exact=True)
+            self.assertEqual(symbols["items"], [{"name": "Mounted", "file": source.name,
+                                                 "line": 0, "character": 4}])
+            staged, = cache.glob("*/compile_commands.json")
+            command_record, = json.loads(staged.read_text(encoding="utf-8"))
+            self.assertEqual(command_record["directory"], str(external))
+            self.assertEqual(command_record["arguments"], ["c++", "-I" + str(self.root), "-c", str(source)])
+
+        for symbol in ("Left", "Right"):
+            module = self.root / symbol
+            module.mkdir()
+            unit = module / "unit.cpp"
+            unit.write_text(f"int {symbol}() {{ return 1; }}\n")
+            self.write_cpp_database(module / "artifacts" / "variant", unit)
+        argv = command("cpp", CLANGD, "auto", cache)
+        with server(self.directory, [self.root], [self.root], argv, "cpp") as client:
+            for symbol in ("Left", "Right"):
+                result = query(client, self.root, "cpp", "workspaceSymbols", query=symbol, exact=True)
+                self.assertEqual(result["items"], [{"name": symbol, "file": f"{symbol}/unit.cpp",
+                                                    "line": 0, "character": 4}])
 
     def test_cpp_missing_foreign_and_ambiguous_builds(self):
         source = self.root / "main.cpp"

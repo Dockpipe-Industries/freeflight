@@ -1858,3 +1858,20 @@ failed when two tests opened Git's hidden checkout marker for overwrite.
 Update the existing file in place and truncate any remaining bytes. This keeps
 the original file attributes and exercises the same invalid and relative pointers.
 All six worktree tests passed locally on Linux with both navigation backends.
+
+## 2026-12-15 — #101 linked project selection and compilation metadata
+
+Continued #98 on its existing branch. Its Git registration checks covered
+external checkout roots, but selecting a subproject required an exact match.
+Relative document paths also hit the absolute-root error. Keep the selected
+project separate from the checkout used to revalidate Git membership. Resolve
+documents relative to the selected project before canonical authorization.
+
+The original global clangd database could describe another tree. The initial
+auto mode searched fixed layouts and discarded commands with foreign source
+paths or missing host working directories. The affected package checkout had
+no local database during this investigation. Use bounded project discovery,
+disjoint database composition, main-to-linked translation backed by the core
+and operator-provided container mounts. Preserve explicit pins, isolate caches
+and report partial command coverage. No client configuration or installation
+was changed. See the [acceptance evidence](acceptance.md#multi-repository-navigation-follow-up-2026-12-15-101).

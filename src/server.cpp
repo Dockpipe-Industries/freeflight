@@ -377,6 +377,22 @@ Server::Engine &Server::engine(const fs::path &root, const std::string &language
         throw EngineError(response["error"]);
     auto capabilities = response.at("result");
     Json openParams = {{"root", pathToUtf8(root)}, {"resources", resources_}};
+    if (language == "cpp") {
+        // Only the core can attest checkout identity. A checkout inside the startup
+        // boundary already has access and must not inherit stronger project trust.
+        if (const auto link = linked_.find(root); link != linked_.end()) {
+            openParams["checkout"] = pathToUtf8(link->second.checkout);
+            openParams["repository"] = pathToUtf8(link->second.repository);
+        } else if (fs::is_regular_file(root / ".git")) {
+            const auto links =
+                worktrees_.discover(roots_, resources_.at("maxDirectoryEntries"), stop);
+            if (const auto found = links.find(root);
+                found != links.end() && projectTrusted(found->second.repository)) {
+                openParams["checkout"] = pathToUtf8(root);
+                openParams["repository"] = pathToUtf8(found->second.repository);
+            }
+        }
+    }
     if (language == "csharp" && trusts(root)) {
         const auto selected = projects_.contains(root) ? projects_.at(root) : defaultProject_;
         if (!selected.empty())
@@ -401,7 +417,7 @@ Json Server::call(const std::string &name, const Json &arguments, std::stop_toke
     if (name != "workspace.close") {
         std::vector<fs::path> expired;
         for (const auto &[checkout, link] : linked_)
-            if (!link.valid(checkout))
+            if (!link.valid())
                 expired.push_back(checkout);
         for (const auto &checkout : expired)
             close(checkout);
@@ -464,10 +480,15 @@ Json Server::call(const std::string &name, const Json &arguments, std::stop_toke
         if (std::none_of(roots_.begin(), roots_.end(),
                          [&](const auto &allowed) { return within(allowed, root); })) {
             const auto links = discoverLinks();
-            const auto found = links.find(root);
-            if (found == links.end())
-                throw std::runtime_error("Path is outside startup-authorized workspace roots");
-            link = found->second;
+            // Retain the actual registration for revocation, but grant access only to
+            // the selected project. Prefer the innermost registered checkout.
+            for (const auto &[checkout, candidateLink] : links) {
+                if (within(checkout, root) && (!link || within(link->checkout, checkout)))
+                    link = candidateLink;
+            }
+            if (!link)
+                throw std::runtime_error("Path is outside startup-authorized workspace roots. "
+                                         "Check workspace.discover and Git worktree registration.");
         }
         if (!fs::is_directory(root))
             throw std::runtime_error("Workspace root is not a directory");
@@ -627,7 +648,8 @@ Json Server::call(const std::string &name, const Json &arguments, std::stop_toke
     if (params.contains("resources"))
         throw std::runtime_error("Resource limits are owned by operator startup configuration");
     if (params.contains("file")) {
-        const auto path = authorize(params["file"].get<std::string>());
+        const auto file = pathFromUtf8(params["file"].get<std::string>());
+        const auto path = authorize(pathToUtf8(file.has_root_path() ? file : root / file));
         if (!within(root, path))
             throw std::runtime_error("Document is outside selected workspace");
         params["file"] = pathToUtf8(path);

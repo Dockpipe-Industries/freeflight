@@ -10,9 +10,10 @@ struct Worktree {
     std::filesystem::path repository;
     std::filesystem::path common;
     std::filesystem::path registration;
+    std::filesystem::path checkout;
 
     /// Recheck both Git pointers before retaining a workspace or its workers.
-    bool valid(const std::filesystem::path &checkout) const;
+    bool valid() const;
 };
 
 class Worktrees {

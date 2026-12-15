@@ -66,7 +66,7 @@ bool repositoryMetadata(const fs::path &common) {
 }
 } // namespace
 
-bool Worktree::valid(const fs::path &checkout) const {
+bool Worktree::valid() const {
     const auto marker = repository / ".git";
     return directory(repository) && (marker == common || pointer(marker, "gitdir: ") == common) &&
            repositoryMetadata(common) && directory(common / "worktrees") &&
@@ -121,8 +121,8 @@ std::map<fs::path, Worktree> Worktrees::discover(const std::vector<fs::path> &ro
             if (marker.filename() != ".git")
                 continue;
             const auto checkout = marker.parent_path();
-            Worktree worktree{repository, common, path};
-            if (worktree.valid(checkout))
+            Worktree worktree{repository, common, path, checkout};
+            if (worktree.valid())
                 result.emplace(checkout, std::move(worktree));
         }
     }

@@ -1020,3 +1020,26 @@ delays are separate from the test suite.
   overwriting hidden Git markers. The revised tests update the files in place.
 - [ ] Combined Go and C++ navigation on native macOS and Windows, packaged
   upgrades and interactive client sessions remain unverified.
+
+## Multi-repository navigation follow-up (2026-12-15, #101)
+
+- [x] Linux x86-64, Node 24 and clangd 20. DockPipe repo.check, core.build,
+  core.test (3/3), lint and integration.lsp passed. Of 15 LSP checks, 13
+  ran successfully including all six C++ checks. Two optional PipeLang
+  interface checks were skipped.
+- [x] All eight worktree tests passed with clangd and gopls enabled. One stdio
+  MCP process discovered two post-startup Git revisions and navigated both
+  alongside an independent repository. Exact symbol, definition and reference
+  offsets differed by revision. Three staged databases held distinct source
+  and include paths. Coverage includes nested Git namesakes, stale registration
+  revocation, relative traversal denial, unrelated roots and partial warnings.
+- [x] Additional local MCP probes with TypeScript, JavaScript and safe-source
+  Roslyn confirmed the incoming and outgoing method names at each of three
+  roots. The C++ adapter does not expose call hierarchy.
+- [x] An offline Docker build of an independent Qt component exported three
+  translation units. Host clangd with explicit source and build mappings
+  located a class in its header and round-tripped a reference in another
+  translation unit to that definition.
+- [ ] Container-only Qt SDK headers were unavailable on the host. Full SDK
+  semantics, application-wide indexing, Flatpak and native macOS and Windows
+  execution of these changes remain unverified.

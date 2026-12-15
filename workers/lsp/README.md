@@ -81,32 +81,42 @@ cache. This example discovers local builds except for one named checkout.
   A canonical root match selects that directory's `compile_commands.json`.
   Duplicate matches and missing pinned databases fail. Associations grant no
   access or trust. Only startup configuration can set them.
-- Enable `auto` only for trusted projects whose build metadata you accept.
-  It checks the workspace root, `bin/.local/build`, `build`, `out/build` and
-  immediate child directories of the last two (256 entries per directory,
-  eight distinct databases, 32 MiB combined). It never searches parents.
-  Discovered databases must resolve inside the workspace. Use an explicit
-  association for external builds, including external symlink targets.
-- Exactly one database must contain usable commands. Empty or stale databases
-  with no matching files are skipped during discovery. Invalid databases and
-  multiple matches require correction or an explicit selection. Matching paths
-  cannot establish whether flags or generated headers are current.
-- Configure the selected checkout with a CMake generator that exports commands
-  (for example Ninja with `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`). Generate required
-  headers separately. FreeFlight does not configure or build the project.
-  Relative files resolve against each command's directory. Only regular source
-  files resolving inside this workspace with existing working directories are
-  staged. For Flatpak or container builds use consistent mounts or regenerate
-  with paths visible to clangd, including flags, headers and the build directory.
-  Paths from another checkout or namespace are never guessed by suffix.
-- Restart after changing startup settings. Reload the workspace after changing
-  artifacts. Keep the cache outside the discovery locations.
+- Enable `auto` only for trusted build metadata. The worker walks the selected
+  project without following directory links, entering nested Git repositories,
+  or searching parents. It excludes its cache. Discovery respects
+  `maxDirectoryEntries`, eight databases, 32 MiB combined and `maxFiles`
+  command records. Disjoint projects share one index. Overlapping source sets
+  require an explicit build choice. External build directories require a pin.
+- A verified linked checkout with no local database can reuse its main
+  repository's association or discovered build in `auto` mode. The core supplies
+  Git identity. Only existing canonical sources with counterparts inside the
+  selected checkout qualify. Relative names alone never establish identity.
+  The worker translates source and include operands. An existing host build
+  directory can remain the working directory when that build is absent locally.
+  Generate a checkout-specific database when branches require different flags,
+  SDKs or generated files. FreeFlight cannot verify their freshness.
+- For a container build, replace one ordinary association with five consecutive
+  arguments in this order. Supply `--container`, the host project root, the
+  host build directory, the container source root and the container build
+  directory. Read the last two from mount metadata or CMake's
+  `CMAKE_HOME_DIRECTORY` and `CMAKE_CACHEFILE_DIR`. Use absolute normalized
+  directories. The more specific prefix wins. Keep SDKs and generated headers
+  visible to host clangd. A path mapping grants no workspace access.
+- Prefer `arguments` arrays. Translation supports simple quoted command lines.
+  Escaped command strings and response files require an expanded argument array.
+  Missing or incompatible inputs return `lsp_backend_unavailable`. Inspect
+  `analysis.loadWarnings` for skipped commands in a partially usable database.
+  For CMake, export commands with `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON` and
+  generate required headers separately. FreeFlight never runs the build.
+- Restart after changing startup settings. Use `workspace.open` with
+  `reload: true` after replacing a loaded database. Keep caches outside
+  project trees and use the matching server and workers together.
 
 ## Queries and freshness
 
 The operations are `workspaceSymbols`, `definition`, and `references`.
 Symbol lookup accepts `query` and optional `exact: true`. File queries use an
-absolute `file`, zero-based UTF-16 `line` and `character`. References can include
+absolute or workspace-relative `file`, zero-based UTF-16 `line` and `character`. References can include
 the declaration with `includeDeclaration: true`.
 
 All queries accept a `limit` from 1 to 100 (default 30), an optional in-workspace

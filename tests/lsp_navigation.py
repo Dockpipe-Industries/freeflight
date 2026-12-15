@@ -1,7 +1,7 @@
 """Exact fixture and real-source checks for optional LSP navigation engines."""
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import shutil
 import sys
 import tempfile
@@ -161,6 +161,143 @@ process.stdin.on("data", (chunk) => {
             rejected = client.tool("semantic.query", root=str(self.root), language=language,
                                    operation="definition", arguments={"file": str(outside), "line": 0, "character": 6})
             self.assertTrue(rejected["isError"], rejected)
+
+    def write_cpp_database(self, build, source, working_directory=None):
+        """Write an out-of-source command with a file relative to its working directory."""
+        build.mkdir(parents=True, exist_ok=True)
+        directory = working_directory or build
+        relative = os.path.relpath(source, directory)
+        record = {
+            "directory": str(directory),
+            "file": relative,
+            "arguments": ["c++", "-c", relative],
+        }
+        database = build / "compile_commands.json"
+        database.write_text(json.dumps([record]), encoding="utf-8")
+        return database
+
+    def assert_cpp_failure(self, message, database="auto", *associations):
+        """Selection errors must reach MCP before the backend starts."""
+        argv = command("cpp", Path(sys.executable).resolve(), database, self.directory / "cache", *associations)
+        with server(self.directory, [self.root], [self.root], argv, "cpp") as client:
+            result = client.tool("engine.capabilities", root=str(self.root), language="cpp")
+            self.assertTrue(result["isError"])
+            error = result["structuredContent"]["error"]
+            self.assertEqual(error["code"], "lsp_backend_unavailable")
+            self.assertIn(message, error["message"])
+
+    @unittest.skipUnless(CLANGD, "Requires clangd")
+    def test_cpp_container_and_monorepo(self):
+        external = self.directory / "external"
+        external.mkdir()
+        source = self.root / "unit.cpp"
+        source.write_text("int Mounted() { return 2; }\n")
+        foreign = PurePosixPath("/") / self.directory.name
+        container_source = foreign / "sources"
+        container_build = foreign / "artifacts"
+        unit = str(container_source / source.name)
+        record = {"directory": str(container_build), "file": unit,
+                  "command": f'c++ -I"{container_source}" -c "{unit}"'}
+        database = external / "compile_commands.json"
+        database.write_text(json.dumps([record]))
+        cache = self.directory / "cache"
+        argv = command("cpp", CLANGD, "auto", cache, "--container", self.root, external,
+                       container_source, container_build)
+        with server(self.directory, [self.root], [self.root], argv, "cpp") as client:
+            capability(client, self.root, "cpp", "compilation-database")
+            symbols = query(client, self.root, "cpp", "workspaceSymbols", query="Mounted", exact=True)
+            self.assertEqual(symbols["items"], [{"name": "Mounted", "file": source.name,
+                                                 "line": 0, "character": 4}])
+            staged, = cache.glob("*/compile_commands.json")
+            command_record, = json.loads(staged.read_text(encoding="utf-8"))
+            self.assertEqual(command_record["directory"], str(external))
+            self.assertEqual(command_record["arguments"], ["c++", "-I" + str(self.root), "-c", str(source)])
+
+        for symbol in ("Left", "Right"):
+            module = self.root / symbol
+            module.mkdir()
+            unit = module / "unit.cpp"
+            unit.write_text(f"int {symbol}() {{ return 1; }}\n")
+            self.write_cpp_database(module / "artifacts" / "variant", unit)
+        argv = command("cpp", CLANGD, "auto", cache)
+        with server(self.directory, [self.root], [self.root], argv, "cpp") as client:
+            for symbol in ("Left", "Right"):
+                result = query(client, self.root, "cpp", "workspaceSymbols", query=symbol, exact=True)
+                self.assertEqual(result["items"], [{"name": symbol, "file": f"{symbol}/unit.cpp",
+                                                    "line": 0, "character": 4}])
+
+    def test_cpp_missing_foreign_and_ambiguous_builds(self):
+        source = self.root / "main.cpp"
+        source.write_text("int main() {}\n", encoding="utf-8")
+        self.assert_cpp_failure("CMAKE_EXPORT_COMPILE_COMMANDS")
+        self.assert_cpp_failure("Configured compilation database missing", self.directory / "absent.json")
+        container = self.directory / "unmounted"
+        self.write_cpp_database(self.root / "build", source, container)
+        self.assert_cpp_failure("container-only")
+
+        self.write_cpp_database(self.root / "build", source)
+        stale = self.write_cpp_database(self.directory / "stale", self.directory / "main.cpp")
+        self.assert_cpp_failure("No usable in-workspace sources", stale)
+        self.write_cpp_database(self.root / "out/build/debug", source)
+        self.assert_cpp_failure("Multiple matching")
+        self.assert_cpp_failure("missing", "auto", self.root, self.directory / "removed")
+        self.assert_cpp_failure("only one", "auto", self.root, self.root / "build",
+                                self.root, self.root / "out/build/debug")
+
+    @unittest.skipIf(os.name == "nt", "Creating symlinks requires Windows privileges")
+    def test_cpp_discovery_rejects_symlink_escapes(self):
+        outside = self.directory / "outside.cpp"
+        outside.write_text("int other;\n", encoding="utf-8")
+        link = self.root / "link.cpp"
+        link.symlink_to(outside)
+        self.write_cpp_database(self.root / "build", link)
+        self.assert_cpp_failure("No usable in-workspace sources")
+
+        # Lexically collapsing alias/.. would incorrectly select the local namesake.
+        (self.root / "outside.cpp").write_text("int local;\n", encoding="utf-8")
+        alias = self.root / "alias"
+        alias.symlink_to(self.directory / "nested", target_is_directory=True)
+        (self.directory / "nested").mkdir()
+        record = {
+            "directory": str(self.root),
+            "file": "alias/../outside.cpp",
+            "arguments": ["c++", "-c", "alias/../outside.cpp"],
+        }
+        database = self.root / "build" / "compile_commands.json"
+        database.write_text(json.dumps([record]), encoding="utf-8")
+        self.assert_cpp_failure("No usable in-workspace sources")
+
+        external = self.write_cpp_database(self.directory / "external", outside)
+        (self.root / "compile_commands.json").symlink_to(external)
+        self.assert_cpp_failure("external build explicitly")
+
+    @unittest.skipUnless(CLANGD, "Set FREEFLIGHT_CLANGD to the pinned clangd executable")
+    def test_cpp_managed_worktrees(self):
+        parent = self.directory / "sessions"
+        first = parent / "one" / "workspace"
+        second = parent / "two" / "workspace"
+        for root, symbol in [(first, "firstTarget"), (second, "secondTarget")]:
+            root.mkdir(parents=True)
+            (root / "lib.cpp").write_text(f"int {symbol}() {{ return 1; }}\n", encoding="utf-8")
+
+        # The root copy belongs to a different checkout with the same relative filename.
+        self.write_cpp_database(first, second / "lib.cpp")
+        self.write_cpp_database(first / "out/build/debug", first / "lib.cpp")
+        external = self.directory / "external build"
+        source = second / "lib.cpp"
+        if os.name != "nt":
+            alias = self.directory / "alias"
+            alias.symlink_to(second, target_is_directory=True)
+            source = alias / "lib.cpp"
+        self.write_cpp_database(external, source)
+        argv = command("cpp", CLANGD, "auto", self.directory / "cache", second, external)
+        with server(self.directory, [parent], [parent], argv, "cpp") as client:
+            for root, symbol in [(first, "firstTarget"), (second, "secondTarget")]:
+                client.ok("workspace.open", root=str(root))
+                capability(client, root, "cpp", "compilation-database")
+                result = query(client, root, "cpp", "workspaceSymbols", query=symbol,
+                               exact=True, format="citations")
+                self.assertEqual(result, locations({"name": symbol, "location": "lib.cpp:1"}))
 
     @unittest.skipUnless(CLANGD, "Set FREEFLIGHT_CLANGD to the pinned clangd executable")
     def test_cpp_cross_translation_unit_index(self):

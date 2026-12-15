@@ -29,7 +29,7 @@ class Workspace {
     this.#root = await realpath(params.root);
 
     try {
-      this.#backend = await configureBackend(language, backendArgs, this.#root);
+      this.#backend = await configureBackend(language, backendArgs, this.#root, params);
     } catch (error) {
       throw failure("lsp_backend_unavailable", error.message);
     }
@@ -108,7 +108,10 @@ class Workspace {
     } catch (error) {
       throw failure("lsp_backend_unavailable", error.message);
     }
-    return { ...capabilities, root: this.#root, backend: name, coverage };
+    const analysis = { ...capabilities, root: this.#root, backend: name, coverage };
+    if (this.#backend.skipped)
+      analysis.loadWarnings = [`Skipped ${this.#backend.skipped} stale or foreign commands. Check source paths and mounts.`];
+    return analysis;
   }
 
   async query(method, params) {

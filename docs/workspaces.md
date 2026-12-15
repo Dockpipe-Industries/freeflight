@@ -29,13 +29,63 @@ targeting packs and already-restored dependencies are still required; the bundle
 runtime is not an SDK, and FreeFlight does not automatically restore projects.
 
 Changing this startup boundary requires a configuration change and MCP restart.
-Repository files and tool arguments cannot grant additional access or trust.
+Client requests and project settings cannot grant additional access or trust.
+The policy also covers verified linked Git checkouts as described below.
+
+## Linked Git worktrees in Codex and Claude Code
+
+Use the same stdio server and operator-owned configuration in both clients.
+In Codex, set the FreeFlight entry under `mcp_servers` in the client TOML.
+In Claude Code, use the FreeFlight entry under `mcpServers` in the client JSON.
+Set `command` to the updated executable's absolute path and `args` to two
+arguments, `--config` and the absolute configuration path. Install the matching
+workers and restart each MCP process once. Leave the home directory and client
+worktree storage directories out of the policy.
+
+- Authorize the main repository or a source folder containing it. Use
+  `trustedRoots` only when you trust **all registered checkouts**, including
+  changes on other branches, for project analysis and C# design-time MSBuild.
+  A repository authorized only by `roots` gives its linked checkouts source
+  access only under the default safe-source policy. Go and C++ still require
+  explicit project trust and their configured engine commands.
+- For a main checkout created with `git init --separate-git-dir`, name the
+  main checkout itself at startup. FreeFlight pins its Git directory then.
+  A Git file encountered while walking a broader source folder cannot redirect
+  discovery to arbitrary external metadata. Name nested repositories explicitly
+  when they sit below another repository boundary or exceed the discovery budget.
+- For [C++ database selection](../workers/lsp/README.md), replace a main-only
+  database pin with `auto` for local discovery across nested projects. A full
+  linked checkout without its own database can reuse a compatible main build.
+  Configure external builds and container mounts at startup. A local database
+  or exact association takes precedence over inherited build metadata.
+- Create the worktree anywhere. Pass its absolute directory to `workspace.open`
+  and use the returned root for capabilities and queries. No client-root event,
+  preliminary discovery or per-worktree restart is required. Optional
+  `workspace.discover` reports `linkedWorktrees` separately from active projects.
+  Discovery checks explicitly named repositories before scanning broader
+  folders, including when a repository in `trustedRoots` sits under a folder
+  in `roots`. Within each group, configuration order applies, with `roots`
+  before `trustedRoots`. All registration and folder scans share one
+  `maxDirectoryEntries` budget. If the registrations alone exceed it, later
+  entries may be absent. Folder scans stop at repository boundaries.
+
+External access requires a live registration under the owner's Git
+`worktrees` directory, a matching `commondir`, and reciprocal `gitdir` and
+checkout `.git` paths. FreeFlight reads bounded metadata files without invoking
+Git. The operator must protect repository metadata against unauthorized writes.
+You can also open a project directory inside a linked checkout. Only the
+selected directory joins the session. Its parent and siblings
+receive no grant. Each subsequent analysis or listing rechecks membership
+and releases invalid sessions. Use `workspace.close` for immediate cleanup.
+Ordinary paths already inside startup roots remain covered by that explicit
+policy even after Git removes a registration.
 
 ## Lazy document routing and workspace selection
 
 Startup and `workspace.list` do not recursively scan or load all repositories.
 A `semantic.query` can name a configured source directory as `root` and an absolute
-`arguments.file` beneath it. The core inspects that file's ancestors, selecting the
+or root-relative `arguments.file` beneath it. Canonical containment checks apply to both.
+The core inspects that file's ancestors, selecting the
 nearest Git/Mercurial repository boundary. Without repository metadata, it prefers
 an ancestor solution directory, then a project directory (or TS/JS configuration
 or package directory). Loose files use their containing directory. Discovery is

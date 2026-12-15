@@ -1828,3 +1828,69 @@ See [local validation](acceptance.md#roslyn-dependency-alignment-2026-12-15).
 - On Linux x86-64, DockPipe `repo.check` and `workers.roslyn` passed with the
   pinned SDK, including safe-source and trusted project tests. The controlled
   timing comparison is in [acceptance](acceptance.md#roslyn-warm-snapshot-measurement-2026-12-13).
+
+## 2026-12-15 — C++ compilation databases across worktrees
+
+- Reproduced successful workspace activation followed by `lsp_backend_unavailable`
+  on two managed checkouts. The pinned database described a separate checkout.
+  The first worktree had no local database. Generating an external database
+  alone did not change the pin. Direct selection worked with host-visible
+  standard includes. System CMake 3.22.1 was too old for the server, so the
+  existing staged CMake 3.31.6 was used for the successful build.
+- Preserved explicit pins, added opt-in bounded local discovery and exact
+  startup root/build pairs, and resolved aliases before source containment
+  checks. No worktree-specific path mapping or persistent policy change.
+- Verified through the rebuilt stdio MCP server and recorded the scope and
+  limitations in [acceptance](acceptance.md#c-worktree-database-selection-2026-12-15).
+
+## 2026-12-15 — Linked Git workspace authorization
+
+- Started from draft #98 at `c4960ff`. Traced client stdio startup through
+  immutable root policy, discovery, workspace activation and per-root worker
+  startup. Reused the existing C++ database selection and worker commands.
+- Added bounded Git registration discovery, reciprocal path validation and
+  request-time cleanup. Documented the one-time [client setup](workspaces.md#linked-git-worktrees-in-codex-and-claude-code).
+  The initial validation used a development build.
+- Recorded [Linux checks and remaining platform gaps](acceptance.md#linked-git-worktrees-2026-12-15).
+
+### Local activation
+
+Installed the Linux development server and current Go and LSP adapters alongside
+the prior version. Configured Codex and Claude Code to use the same operator
+policy, retaining the previous trust list and main-checkout C++ mappings.
+Verified both saved commands against live Git registrations and two revisions.
+The installed server still uses the existing provisioned runtime and toolchains.
+
+### Windows worktree fixtures
+
+[Windows CI](https://github.com/Dockpipe-Industries/freeflight/actions/runs/49647375115/job/152910631331)
+failed when two tests opened Git's hidden checkout marker for overwrite.
+Update the existing file in place and truncate any remaining bytes. This keeps
+the original file attributes and exercises the same invalid and relative pointers.
+All six worktree tests passed locally on Linux with both navigation backends.
+
+## 2026-12-15 — #101 linked project selection and compilation metadata
+
+Continued #98 on its existing branch. Its Git registration checks covered
+external checkout roots, but selecting a subproject required an exact match.
+Relative document paths also hit the absolute-root error. Keep the selected
+project separate from the checkout used to revalidate Git membership. Resolve
+documents relative to the selected project before canonical authorization.
+
+The original global clangd database could describe another tree. The initial
+auto mode searched fixed layouts and discarded commands with foreign source
+paths or missing host working directories. The affected package checkout had
+no local database during this investigation. Use bounded project discovery,
+disjoint database composition, main-to-linked translation backed by the core
+and operator-provided container mounts. Preserve explicit pins, isolate caches
+and report partial command coverage. No client configuration or installation
+was changed. See the [acceptance evidence](acceptance.md#multi-repository-navigation-follow-up-2026-12-15-101).
+
+## 2026-12-15 — PR #98 review follow-up
+
+Prioritized explicitly configured Git repositories before broad folder scans
+under the existing shared entry limit. Workspace listing, opening and C++
+checkout identification use the same discovery inputs. Filter inherited
+repository-location variables for each fixture Git subprocess. Added failing
+then passing regressions for both review findings and documented the remaining
+budget limit in docs/workspaces.md. See docs/acceptance.md for Linux evidence.

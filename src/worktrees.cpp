@@ -1,5 +1,6 @@
 #include "freeflight/worktrees.hpp"
 #include "freeflight/path.hpp"
+#include <algorithm>
 #include <array>
 #include <deque>
 #include <fstream>
@@ -86,6 +87,14 @@ std::map<fs::path, Worktree> Worktrees::discover(const std::vector<fs::path> &ro
                                                  std::size_t budget, std::stop_token stop) const {
     std::map<fs::path, Worktree> result;
     std::deque<fs::path> pending(roots.begin(), roots.end());
+    // Probe only fixed metadata on startup roots before spending the shared
+    // entry budget. Preserve configuration order within each priority group.
+    std::stable_partition(pending.begin(), pending.end(), [&](const fs::path &root) {
+        if (stop.stop_requested())
+            throw std::runtime_error("Cancelled");
+        return directory(root) && (separate_.contains(root) || repositoryMetadata(root / ".git"));
+    });
+
     std::set<fs::path> visited;
     while (!pending.empty() && budget > 0) {
         if (stop.stop_requested())

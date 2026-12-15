@@ -1053,3 +1053,16 @@ delays are separate from the test suite.
 - [ ] Container-only Qt SDK headers were unavailable on the host. Full SDK
   semantics, application-wide indexing, Flatpak and native macOS and Windows
   execution of these changes remain unverified.
+
+## PR #98 discovery priority and Git fixture isolation (2026-12-15)
+
+- [x] Before the fix, one directory entry was exhausted by a broad folder in
+  all three tested startup configurations. Inheriting a second temporary
+  repository's Git paths also caused the fixture's first commit to fail.
+- [x] After the fix on Linux x86-64, MCP open and discovery found the explicit
+  repository's checkout with the same one-entry limit. A broad folder alone
+  remained bounded. Two explicit repositories shared the limit in order.
+  The fixture created its own index and checkout without adding files to
+  the other repository's metadata or changing the parent's Git environment.
+- [x] DockPipe core.build, core.test (3/3) and lint passed. All ten worktree
+  tests passed with gopls and clangd. Native macOS and Windows reruns pending.

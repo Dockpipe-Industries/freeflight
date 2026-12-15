@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from go_navigation import engine
 from lsp_navigation import CLANGD, capability, command, query
@@ -15,9 +16,14 @@ from navigation_client import GENERATED, configured_server
 
 def git(directory, *arguments):
     """Use Git only to construct real repositories in the isolated test directory."""
+    environment = os.environ.copy()
+    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
+                 "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE"):
+        environment.pop(name, None)
+
     subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=test@example.org",
                     "-c", "commit.gpgsign=false", *arguments], cwd=directory,
-                   check=True, capture_output=True)
+                   env=environment, check=True, capture_output=True)
 
 
 def rewrite_marker(marker, contents):
@@ -64,6 +70,56 @@ class Worktrees(unittest.TestCase):
     def denied(self, client, path):
         result = client.tool("workspace.open", root=str(path))
         self.assertTrue(result.get("isError"), result)
+
+    def test_explicit_repository_precedes_broad_scan(self):
+        self.initialize()
+        git(self.repo, "worktree", "add", "--detach", str(self.first), "HEAD")
+        resources = {"maxDirectoryEntries": 1}
+        for roots, trusted in [(None, [self.source, self.repo]),
+                               ([self.source], [self.repo]),
+                               ([self.source, self.repo], [])]:
+            with self.subTest(roots=roots, trusted=trusted):
+                with configured_server(self.base, roots, trusted, {}, resources=resources) as client:
+                    client.ok("workspace.open", root=str(self.first))
+                    self.assertEqual(client.ok("workspace.discover")["linkedWorktrees"],
+                                     [str(self.first)])
+
+        # The same single entry cannot pay for both a broad walk and a registration.
+        with configured_server(self.base, [self.source], [], {}, resources=resources) as client:
+            self.assertEqual(client.ok("workspace.discover")["linkedWorktrees"], [])
+            self.denied(client, self.first)
+
+        # Explicit repositories also share the same limit in configuration order.
+        sibling = self.source / "sibling"
+        git(self.source, "init", str(sibling))
+        git(sibling, "commit", "--allow-empty", "-m", "independent")
+        git(sibling, "worktree", "add", "--detach", str(self.second), "HEAD")
+        roots = [self.source, sibling, self.repo]
+        with configured_server(self.base, roots, [], {}, resources=resources) as client:
+            self.assertEqual(client.ok("workspace.discover")["linkedWorktrees"], [str(self.second)])
+            self.denied(client, self.first)
+
+    def test_fixture_ignores_inherited_git_locations(self):
+        other = self.base / "other"
+        git(self.base, "init", str(other))
+        metadata = other / ".git"
+        original_files = {path.relative_to(metadata) for path in metadata.rglob("*") if path.is_file()}
+        inherited = {
+            "GIT_DIR": str(metadata),
+            "GIT_WORK_TREE": str(other),
+            "GIT_COMMON_DIR": str(metadata),
+            "GIT_INDEX_FILE": str(metadata / "index"),
+            "GIT_OBJECT_DIRECTORY": str(metadata / "objects"),
+        }
+        with patch.dict(os.environ, inherited):
+            self.initialize()
+            git(self.repo, "worktree", "add", "--detach", str(self.first), "HEAD")
+            self.assertEqual(os.environ["GIT_DIR"], str(metadata))
+
+        self.assertTrue((self.repo / ".git" / "index").is_file())
+        remaining_files = {path.relative_to(metadata) for path in metadata.rglob("*") if path.is_file()}
+        self.assertEqual(remaining_files, original_files)
+        self.assertEqual((self.first / "lib.cpp").read_bytes(), (self.repo / "lib.cpp").read_bytes())
 
     def test_nested_project_registration(self):
         self.initialize()

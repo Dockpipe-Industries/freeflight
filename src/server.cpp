@@ -384,8 +384,7 @@ Server::Engine &Server::engine(const fs::path &root, const std::string &language
             openParams["checkout"] = pathToUtf8(link->second.checkout);
             openParams["repository"] = pathToUtf8(link->second.repository);
         } else if (fs::is_regular_file(root / ".git")) {
-            const auto links =
-                worktrees_.discover(roots_, resources_.at("maxDirectoryEntries"), stop);
+            const auto links = discoverLinks(stop);
             if (const auto found = links.find(root);
                 found != links.end() && projectTrusted(found->second.repository)) {
                 openParams["checkout"] = pathToUtf8(root);
@@ -410,6 +409,12 @@ Server::Engine &Server::engine(const fs::path &root, const std::string &language
     return engines_.emplace(key, Engine{std::move(process), capabilities, root}).first->second;
 }
 
+std::map<fs::path, Worktree> Server::discoverLinks(std::stop_token stop) const {
+    auto repositories = roots_;
+    repositories.insert(repositories.end(), trustedRoots_.begin(), trustedRoots_.end());
+    return worktrees_.discover(repositories, resources_.at("maxDirectoryEntries"), stop);
+}
+
 Json Server::call(const std::string &name, const Json &arguments, std::stop_token stop) {
     if (!arguments.is_object())
         throw std::runtime_error("arguments must be an object");
@@ -422,11 +427,6 @@ Json Server::call(const std::string &name, const Json &arguments, std::stop_toke
         for (const auto &checkout : expired)
             close(checkout);
     }
-    const auto discoverLinks = [&] {
-        auto repositories = roots_;
-        repositories.insert(repositories.end(), trustedRoots_.begin(), trustedRoots_.end());
-        return worktrees_.discover(repositories, resources_.at("maxDirectoryEntries"), stop);
-    };
     if (name == "workspace.list" || name == "workspace.clientRoots") {
         if (!arguments.empty())
             throw std::runtime_error(name + " accepts no arguments");
@@ -479,7 +479,7 @@ Json Server::call(const std::string &name, const Json &arguments, std::stop_toke
         std::optional<Worktree> link;
         if (std::none_of(roots_.begin(), roots_.end(),
                          [&](const auto &allowed) { return within(allowed, root); })) {
-            const auto links = discoverLinks();
+            const auto links = discoverLinks(stop);
             // Retain the actual registration for revocation, but grant access only to
             // the selected project. Prefer the innermost registered checkout.
             for (const auto &[checkout, candidateLink] : links) {
@@ -617,7 +617,7 @@ Json Server::call(const std::string &name, const Json &arguments, std::stop_toke
         Json result = {{"workspaces", workspaces}};
         if (!roots_.empty()) {
             Json linked = Json::array();
-            for (const auto &[checkout, link] : discoverLinks())
+            for (const auto &[checkout, link] : discoverLinks(stop))
                 linked.push_back(pathToUtf8(checkout));
             result["linkedWorktrees"] = std::move(linked);
         }

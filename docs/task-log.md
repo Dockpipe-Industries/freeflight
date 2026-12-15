@@ -1885,3 +1885,12 @@ disjoint database composition, main-to-linked translation backed by the core
 and operator-provided container mounts. Preserve explicit pins, isolate caches
 and report partial command coverage. No client configuration or installation
 was changed. See the [acceptance evidence](acceptance.md#multi-repository-navigation-follow-up-2026-12-15-101).
+
+## 2026-12-15 — PR #98 review follow-up
+
+Prioritized explicitly configured Git repositories before broad folder scans
+under the existing shared entry limit. Workspace listing, opening and C++
+checkout identification use the same discovery inputs. Filter inherited
+repository-location variables for each fixture Git subprocess. Added failing
+then passing regressions for both review findings and documented the remaining
+budget limit in docs/workspaces.md. See docs/acceptance.md for Linux evidence.

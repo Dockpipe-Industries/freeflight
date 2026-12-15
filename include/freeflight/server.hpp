@@ -45,6 +45,8 @@ class Server {
     std::vector<std::filesystem::path> trustedRoots_;
     Worktrees worktrees_;
     std::map<std::filesystem::path, Worktree> linked_;
+    /// Search access and trust roots together under one cancellable entry budget.
+    std::map<std::filesystem::path, Worktree> discoverLinks(std::stop_token stop) const;
     bool projectTrusted(const std::filesystem::path &root) const;
     bool trusts(const std::filesystem::path &root) const;
     std::string defaultProject_;

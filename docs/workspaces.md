@@ -62,8 +62,12 @@ worktree storage directories out of the policy.
   and use the returned root for capabilities and queries. No client-root event,
   preliminary discovery or per-worktree restart is required. Optional
   `workspace.discover` reports `linkedWorktrees` separately from active projects.
-  The scan starts at authorized directories, stops at repository boundaries
-  and shares a `maxDirectoryEntries` budget across the Git search.
+  Discovery checks explicitly named repositories before scanning broader
+  folders, including when a repository in `trustedRoots` sits under a folder
+  in `roots`. Within each group, configuration order applies, with `roots`
+  before `trustedRoots`. All registration and folder scans share one
+  `maxDirectoryEntries` budget. If the registrations alone exceed it, later
+  entries may be absent. Folder scans stop at repository boundaries.
 
 External access requires a live registration under the owner's Git
 `worktrees` directory, a matching `commondir`, and reciprocal `gitdir` and

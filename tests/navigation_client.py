@@ -62,10 +62,12 @@ def server(directory, roots, trusted, command, language="go"):
 
 
 @contextmanager
-def configured_server(directory, roots, trusted, engines):
+def configured_server(directory, roots, trusted, engines, *, resources=None):
     """Start one MCP process with the specified operator-owned engine commands."""
     config = directory / "server.json"
     policy = {"trustedRoots": list(map(str, trusted)), "engines": engines}
+    if resources is not None:
+        policy["resources"] = resources
     if roots is not None:
         policy["roots"] = list(map(str, roots))
     config.write_text(json.dumps(policy), encoding="utf-8")

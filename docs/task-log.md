@@ -1807,6 +1807,16 @@ expected check, and a subsequent simulated promotion passed.
 - Replaced only the local executable with rollback retained. Verified unchanged
   configuration hashes and real Desktop app-server calls as recorded in
   [acceptance](acceptance.md#mcp-discovery-compatibility-2026-12-13).
+
+## 2026-12-15 — Consolidated Roslyn updates
+
+Dependabot PRs #95–97 split exact MSBuild dependencies, producing NU1605
+and NU1608 on all five runners. Aligned the five MSBuild family references
+at 18.13.1 including Utilities.Core, updated Pkcs to 11.0.1 and regenerated
+the lockfile. Kept runtime exclusions and warnings as errors. Grouped weekly
+Actions, npm and NuGet updates into one version PR targeting dev.
+See [local validation](acceptance.md#roslyn-dependency-alignment-2026-12-15).
+
 ## 2026-12-13 — Roslyn warm snapshot test
 
 - Reproduced the [ARM64 qualification failure](https://github.com/Dockpipe-Industries/freeflight/actions/runs/49074272604/job/150954657173)

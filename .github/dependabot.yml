@@ -1,25 +1,26 @@
 version: 2
+
+# Batch scheduled version updates across all three ecosystems.
+# GitHub handles security updates separately on the default branch.
+multi-ecosystem-groups:
+  dependencies:
+    schedule:
+      interval: weekly
+    target-branch: dev
+    open-pull-requests-limit: 1
+
 updates:
   - package-ecosystem: github-actions
     directory: /
-    schedule:
-      interval: weekly
-    target-branch: dev
-    groups:
-      codeql-actions:
-        patterns:
-          - github/codeql-action/*
+    patterns: ["*"]
+    multi-ecosystem-group: dependencies
+
   - package-ecosystem: npm
     directory: /workers/typescript
-    schedule:
-      interval: weekly
-    target-branch: dev
+    patterns: ["*"]
+    multi-ecosystem-group: dependencies
+
   - package-ecosystem: nuget
     directory: /workers/roslyn
-    schedule:
-      interval: weekly
-    target-branch: dev
-    groups:
-      roslyn-workspaces:
-        patterns:
-          - Microsoft.CodeAnalysis.*
+    patterns: ["*"]
+    multi-ecosystem-group: dependencies

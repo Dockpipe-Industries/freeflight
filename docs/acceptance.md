@@ -986,3 +986,34 @@ delays are separate from the test suite.
 - [ ] Full application indexing, actual Flatpak/container builds, Windows and
   macOS remain unverified. Unscoped symbol results varied on initial indexing
   in whether the header declaration accompanied the implementation.
+
+## Linked Git worktrees (2026-12-15)
+
+- [x] Linux x86-64 with Git 2.34.1 and staged CMake 3.31.6. DockPipe
+  `core.build`, `core.test` (protocol, worktrees, process) and `lint` passed.
+  The installed MCP server accepted the original checkout but rejected its
+  external worktree. The rebuilt server opened and closed that worktree with
+  either the main repository or its parent source folder as the sole trusted root.
+- [x] All six `tests/worktrees.py` tests passed with the Go toolchain variables
+  from [Go setup](../workers/go/README.md) and `FREEFLIGHT_CLANGD` set.
+  Without both backends the combined semantic test is skipped. Tests cover
+  post-startup creation, separate Git directories, relative metadata, Unicode
+  and spaces, different directory depths, source-only trust, unrelated
+  repositories, copied and mismatched pointers, symlink escape and removal.
+- [x] Two detached revisions in one stdio MCP server returned exact, different
+  Go and C++ definition and reference positions using gopls and clangd with
+  local databases. Cross-checkout file requests failed. A Linux process-tree
+  check observed eight descendants, four after removal and revalidation,
+  then none after closing the remaining checkout.
+- [x] Five existing Go tests including real DockPipe and five existing C++ tests
+  passed. The raw local CMake database failed the FreeFlight header check.
+  The operator database with explicit host system include paths passed.
+- [x] Local Linux activation discovered all 65 linked DockPipe worktrees and
+  opened and closed all 66 checkouts including the main one. Both clients'
+  saved launch commands passed real stdio Go, native SDK C++ and desktop C++
+  definitions and references on two external revisions. Each used 168 generated
+  navigation commands per checkout. Cold clangd indexing needed retries.
+  Claude Code reported connected outside the read-only sandbox. Codex CLI
+  confirmed the enabled configuration. No active client session was restarted.
+- [ ] Native macOS and Windows, packaged upgrades and interactive Codex and
+  Claude Code sessions with the new executable remain unverified.

@@ -1,0 +1,184 @@
+"""Exercise registered Git checkouts over stdio, including live worker revocation."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from go_navigation import engine
+from lsp_navigation import CLANGD, command
+from navigation_client import GENERATED, configured_server
+
+
+def git(directory, *arguments):
+    """Use Git only to construct real repositories in the isolated test directory."""
+    subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=test@example.org",
+                    "-c", "commit.gpgsign=false", *arguments], cwd=directory,
+                   check=True, capture_output=True)
+
+
+@unittest.skipUnless(shutil.which("git"), "Requires Git worktree support")
+class Worktrees(unittest.TestCase):
+    def setUp(self):
+        GENERATED.mkdir(parents=True, exist_ok=True)
+        temporary = tempfile.TemporaryDirectory(prefix="git fixture ", dir=GENERATED)
+        self.addCleanup(temporary.cleanup)
+        self.base = Path(temporary.name).resolve()
+        self.source = self.base / "source"
+        self.repo = self.source / "some" / "nested" / "main"
+        self.repo.mkdir(parents=True)
+        self.first = self.base / "one José"
+        self.second = self.base / "elsewhere" / "sub" / "two"
+
+    def initialize(self, separate=False):
+        options = ["--separate-git-dir", str(self.base / "custom metadata")] if separate else []
+        git(self.repo, "init", *options)
+        (self.repo / "go.mod").write_text("module example.org/fixture\n\ngo 1.23.0\n")
+        for revision in (1, 2):
+            padding = "\n" * revision
+            (self.repo / "lib.go").write_text(
+                "package fixture\n" + padding + "func Target() int { return 1 }\n"
+                "func Use() int { return Target() }\n")
+            (self.repo / "lib.cpp").write_text(
+                padding + "int Target() { return 1; }\nint Use() { return Target(); }\n")
+            git(self.repo, "add", ".")
+            git(self.repo, "commit", "-m", f"revision {revision}")
+
+    def add(self, client):
+        client.ok("workspace.list")
+        git(self.repo, "worktree", "add", "--detach", str(self.first), "HEAD~1")
+        git(self.repo, "worktree", "add", "--detach", str(self.second), "HEAD")
+        self.assertCountEqual(client.ok("workspace.discover")["linkedWorktrees"],
+                              [str(self.first), str(self.second)])
+
+    def denied(self, client, path):
+        result = client.tool("workspace.open", root=str(path))
+        self.assertTrue(result.get("isError"), result)
+
+    def test_membership(self):
+        self.initialize()
+        with configured_server(self.base, [self.source], [], {"go": [sys.executable]}) as client:
+            self.add(client)
+            client.ok("workspace.open", root=str(self.first))
+            result = client.tool("engine.capabilities", root=str(self.first), language="go")
+            self.assertEqual(result["structuredContent"]["error"]["code"], "go_workspace_not_trusted")
+            unrelated = self.base / "other"
+            git(self.base, "init", str(unrelated))
+            self.denied(client, unrelated)
+            forged = self.base / "copy"
+            forged.mkdir()
+            shutil.copyfile(self.first / ".git", forged / ".git")
+            self.denied(client, forged)
+            marker = self.first / ".git"
+            original = marker.read_bytes()
+            marker.write_bytes((self.second / ".git").read_bytes())
+            self.denied(client, self.first)
+            marker.write_bytes(original)
+            active = client.ok("workspace.list")["workspaces"]
+            self.assertNotIn(str(self.first), [item["root"] for item in active])
+            client.ok("workspace.open", root=str(self.first))
+            git(self.repo, "worktree", "remove", str(self.first))
+            self.first.mkdir()
+            (self.first / ".git").write_bytes(original)
+            self.denied(client, self.first)
+
+    def test_direct_open_from_source_folder(self):
+        self.initialize()
+        with configured_server(self.base, None, [self.source], {}) as client:
+            self.assertEqual(client.ok("workspace.list")["trustedRoots"], [str(self.source)])
+            git(self.repo, "worktree", "add", "--detach", str(self.first), "HEAD")
+            client.ok("workspace.open", root=str(self.first))
+            listing = client.ok("workspace.list")
+            self.assertEqual(listing["allowedRoots"], [str(self.source)])
+            self.assertEqual(listing["trustedRoots"], [str(self.source)])
+            self.denied(client, self.first.parent)
+            client.ok("workspace.close", root=str(self.first))
+
+    def test_relative_metadata_and_revocation(self):
+        self.initialize()
+        with configured_server(self.base, [self.repo], [self.repo], {}) as client:
+            self.add(client)
+            marker = self.first / ".git"
+            registration = Path(marker.read_text(encoding="utf-8").removeprefix("gitdir: ").strip())
+            backlink = registration / "gitdir"
+            marker.write_text("gitdir: " + os.path.relpath(registration, self.first) + "\n",
+                              encoding="utf-8")
+            backlink.write_text(os.path.relpath(marker, registration) + "\n", encoding="utf-8")
+            client.ok("workspace.open", root=str(self.first))
+            (registration / "commondir").write_text(str(self.base), encoding="utf-8")
+            self.denied(client, self.first)
+            client.ok("workspace.open", root=str(self.second))
+
+    def test_symlink_escape(self):
+        self.initialize()
+        with configured_server(self.base, [self.repo], [self.repo], {}) as client:
+            self.add(client)
+            client.ok("workspace.open", root=str(self.first))
+            escaped = self.base / "outside"
+            self.first.rename(escaped)
+            try:
+                self.first.symlink_to(escaped, target_is_directory=True)
+            except OSError as error:
+                self.skipTest(str(error))
+            self.denied(client, self.first)
+            self.denied(client, escaped)
+            self.assertEqual(client.ok("workspace.discover")["linkedWorktrees"], [str(self.second)])
+
+    def test_separate_git_directory(self):
+        self.initialize(separate=True)
+        with configured_server(self.base, [self.repo], [self.repo], {}) as client:
+            self.add(client)
+            client.ok("workspace.open", root=str(self.first))
+            client.ok("workspace.close", root=str(self.first))
+            client.ok("workspace.open", root=str(self.second))
+
+    @unittest.skipUnless(CLANGD and os.environ.get("FREEFLIGHT_GO_GOPLS"),
+                         "Requires the Go and clangd integration toolchains")
+    def test_navigation(self):
+        self.initialize(separate=True)
+        engines = {"go": engine(self.base / "go cache"),
+                   "cpp": command("cpp", CLANGD, "auto", self.base / "cpp cache")}
+        with configured_server(self.base, None, [self.repo], engines) as client:
+            self.add(client)
+            for root in (self.first, self.second):
+                record = {"directory": str(root), "file": "lib.cpp",
+                          "arguments": ["c++", "-c", "lib.cpp"]}
+                (root / "compile_commands.json").write_text(json.dumps([record]))
+                client.ok("workspace.open", root=str(root))
+            self.check_revision(client, self.first, 1)
+            self.check_revision(client, self.second, 2)
+            self.check_revision(client, self.first, 1)
+            for language in engines:
+                result = client.tool("semantic.query", root=str(self.first), language=language,
+                                     operation="definition",
+                                     arguments={"file": str(self.second / ("lib." + language)),
+                                                "line": 0, "character": 0})
+                self.assertIn("outside selected workspace", result["content"][0]["text"])
+            git(self.repo, "worktree", "remove", "--force", str(self.first))
+            for language in engines:
+                result = client.tool("engine.capabilities", root=str(self.first), language=language)
+                self.assertTrue(result.get("isError"), result)
+            self.check_revision(client, self.second, 2)
+            client.ok("workspace.close", root=str(self.second))
+            self.assertEqual([item["root"] for item in client.ok("workspace.list")["workspaces"]],
+                             [str(self.repo)])
+
+    def check_revision(self, client, root, revision):
+        for language, declaration, use in [("go", "func ", "func Use() int { return "),
+                                           ("cpp", "int ", "int Use() { return ")]:
+            file = "lib." + language
+            line = revision + (language == "go")
+            point = {"file": str(root / file), "line": line + 1, "character": len(use)}
+            for operation, row, column in [("definition", line, len(declaration)),
+                                           ("references", line + 1, len(use))]:
+                result = client.ok("semantic.query", root=str(root), language=language,
+                                   operation=operation, arguments=point)
+                self.assertEqual(result, {"items": [{"file": file, "line": row,
+                                                     "character": column}], "truncated": False})
+
+
+if __name__ == "__main__":
+    unittest.main()

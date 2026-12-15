@@ -56,9 +56,19 @@ def executable():
 
 @contextmanager
 def server(directory, roots, trusted, command, language="go"):
+    engines = {language: command} if command else {}
+    with configured_server(directory, roots, trusted, engines) as client:
+        yield client
+
+
+@contextmanager
+def configured_server(directory, roots, trusted, engines):
+    """Start one MCP process with the specified operator-owned engine commands."""
     config = directory / "server.json"
-    config.write_text(json.dumps({"roots": list(map(str, roots)), "trustedRoots": list(map(str, trusted)),
-                                  "engines": {language: command} if command else {}}), encoding="utf-8")
+    policy = {"trustedRoots": list(map(str, trusted)), "engines": engines}
+    if roots is not None:
+        policy["roots"] = list(map(str, roots))
+    config.write_text(json.dumps(policy), encoding="utf-8")
     with subprocess.Popen([executable(), "--config", str(config)], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, text=True, encoding="utf-8") as process:
         try:

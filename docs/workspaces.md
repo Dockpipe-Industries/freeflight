@@ -29,7 +29,51 @@ targeting packs and already-restored dependencies are still required; the bundle
 runtime is not an SDK, and FreeFlight does not automatically restore projects.
 
 Changing this startup boundary requires a configuration change and MCP restart.
-Repository files and tool arguments cannot grant additional access or trust.
+Client requests and project settings cannot grant additional access or trust.
+The policy also covers verified linked Git checkouts as described below.
+
+## Linked Git worktrees in Codex and Claude Code
+
+Use the same stdio server and operator-owned configuration in both clients.
+In Codex, set the FreeFlight entry under `mcp_servers` in the client TOML.
+In Claude Code, use the FreeFlight entry under `mcpServers` in the client JSON.
+Set `command` to the updated executable's absolute path and `args` to two
+arguments, `--config` and the absolute configuration path. Install the matching
+workers and restart each MCP process once. Leave the home directory and client
+worktree storage directories out of the policy.
+
+- Authorize the main repository or a source folder containing it. Use
+  `trustedRoots` only when you trust **all registered checkouts**, including
+  changes on other branches, for project analysis and C# design-time MSBuild.
+  A repository authorized only by `roots` gives its linked checkouts source
+  access only under the default safe-source policy. Go and C++ still require
+  explicit project trust and their configured engine commands.
+- For a main checkout created with `git init --separate-git-dir`, name the
+  main checkout itself at startup. FreeFlight pins its Git directory then.
+  A Git file encountered while walking a broader source folder cannot redirect
+  discovery to arbitrary external metadata. Name nested repositories explicitly
+  when they sit below another repository boundary or exceed the discovery budget.
+- For [C++ database selection](../workers/lsp/README.md), replace a main-only
+  database pin with `auto` once if each checkout has its own build. Generate
+  a matching `compile_commands.json` inside each checkout with host-visible
+  include paths, or configure exact external build associations at startup.
+  FreeFlight does not build the project or infer external build locations.
+- Create the worktree anywhere. Pass its absolute directory to `workspace.open`
+  and use the returned root for capabilities and queries. No client-root event,
+  preliminary discovery or per-worktree restart is required. Optional
+  `workspace.discover` reports `linkedWorktrees` separately from active projects.
+  The scan starts at authorized directories, stops at repository boundaries
+  and shares a `maxDirectoryEntries` budget across the Git search.
+
+External access requires a live registration under the owner's Git
+`worktrees` directory, a matching `commondir`, and reciprocal `gitdir` and
+checkout `.git` paths. FreeFlight reads bounded metadata files without invoking
+Git. The operator must protect repository metadata against unauthorized writes.
+Only the checkout is added to the active session. Its parent and siblings
+receive no grant. Each subsequent analysis or listing rechecks membership
+and releases invalid sessions. Use `workspace.close` for immediate cleanup.
+Ordinary paths already inside startup roots remain covered by that explicit
+policy even after Git removes a registration.
 
 ## Lazy document routing and workspace selection
 

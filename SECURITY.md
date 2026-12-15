@@ -10,6 +10,11 @@ worker executables. Default source loading never invokes MSBuild targets, TypeSc
 plugins, repository scripts, Roslyn generators or repository analyzers. Third-party
 dependencies are installed during explicit development/provisioning only.
 
+Startup authorization covers registered linked Git worktrees, including those
+outside the configured directories. Protect the owning repository's Git metadata
+and trust all its branches before enabling project evaluation. The server checks
+the registration and reciprocal paths on use. It does not monitor filesystem
+changes between calls or defend against concurrent hostile filesystem races.
 Runtime workspace selection cannot expand startup authorization. No-argument
 startup grants no filesystem access; client roots are informational candidates,
 not grants. Closing a runtime workspace releases its workers but does not erase

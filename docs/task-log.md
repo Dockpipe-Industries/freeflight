@@ -1832,3 +1832,21 @@ expected check, and a subsequent simulated promotion passed.
   checks. No worktree-specific path mapping or persistent policy change.
 - Verified through the rebuilt stdio MCP server and recorded the scope and
   limitations in [acceptance](acceptance.md#c-worktree-database-selection-2026-12-15).
+
+## 2026-12-15 — Linked Git workspace authorization
+
+- Started from draft #98 at `c4960ff`. Traced client stdio startup through
+  immutable root policy, discovery, workspace activation and per-root worker
+  startup. Reused the existing C++ database selection and worker commands.
+- Added bounded Git registration discovery, reciprocal path validation and
+  request-time cleanup. Documented the one-time [client setup](workspaces.md#linked-git-worktrees-in-codex-and-claude-code).
+  The initial validation used a development build.
+- Recorded [Linux checks and remaining platform gaps](acceptance.md#linked-git-worktrees-2026-12-15).
+
+### Local activation
+
+Installed the Linux development server and current Go and LSP adapters alongside
+the prior version. Configured Codex and Claude Code to use the same operator
+policy, retaining the previous trust list and main-checkout C++ mappings.
+Verified both saved commands against live Git registrations and two revisions.
+The installed server still uses the existing provisioned runtime and toolchains.

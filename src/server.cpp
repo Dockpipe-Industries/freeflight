@@ -2,6 +2,7 @@
 #include "freeflight/path.hpp"
 #include <algorithm>
 #include <fstream>
+#include <optional>
 #include <set>
 #include <stdexcept>
 
@@ -47,6 +48,8 @@ Server::Server(const Json &configuration) {
         roots_.push_back(path);
     }
     active_ = roots_;
+    for (const auto &root : roots_)
+        worktrees_.pin(root);
     const auto engines = configuration.value("engines", Json::object());
     if (!engines.is_object())
         throw std::runtime_error("engines must be an object");
@@ -85,6 +88,7 @@ Server::Server(const Json &configuration) {
         if (!fs::is_directory(root))
             throw std::runtime_error("Each trustedRoots entry must be a directory within roots");
         trustedRoots_.push_back(root);
+        worktrees_.pin(root);
     }
     if (csharp.contains("project")) {
         defaultProject_ = csharp.at("project").get<std::string>();
@@ -100,9 +104,14 @@ Server::Server(const Json &configuration) {
 }
 
 bool Server::trusts(const fs::path &root) const {
-    return trustedCsharp_ ||
-           std::any_of(trustedRoots_.begin(), trustedRoots_.end(),
-                       [&](const auto &trusted) { return within(trusted, root); });
+    return trustedCsharp_ || projectTrusted(root);
+}
+
+bool Server::projectTrusted(const fs::path &root) const {
+    const auto link = linked_.find(root);
+    const auto &owner = link == linked_.end() ? root : link->second.repository;
+    return std::any_of(trustedRoots_.begin(), trustedRoots_.end(),
+                       [&](const auto &trusted) { return within(trusted, owner); });
 }
 
 // Inspect only ancestors of the requested document. Never recursively load a source
@@ -154,25 +163,35 @@ fs::path Server::route(const fs::path &root, const fs::path &file, const std::st
     return file.parent_path();
 }
 
-fs::path Server::authorize(const std::string &value) const {
+fs::path Server::resolve(const std::string &value) const {
     const auto supplied = pathFromUtf8(value);
-    if (roots_.empty() || !supplied.is_absolute())
+    if (roots_.empty() || !supplied.is_absolute() || value.find('\0') != value.npos)
         throw std::runtime_error("Path is outside startup-authorized workspace roots; restart "
                                  "with --workspace or an explicit --config policy");
     // Native filesystem_error::what() can contain Windows ANSI path bytes.
     // Keep errors crossing the JSON boundary in controlled UTF-8 instead.
     std::error_code resolutionError;
-    auto path = fs::canonical(supplied, resolutionError);
+    const auto path = fs::canonical(supplied, resolutionError);
     if (resolutionError)
         throw std::runtime_error("Workspace path does not exist or cannot be resolved: " + value);
+    return path;
+}
+
+fs::path Server::authorize(const std::string &value) const {
+    const auto path = resolve(value);
     for (const auto &root : roots_) {
         if (within(root, path))
+            return path;
+    }
+    for (const auto &[checkout, link] : linked_) {
+        if (within(checkout, path))
             return path;
     }
     throw std::runtime_error("Path is outside startup-authorized workspace roots");
 }
 
 void Server::close(const fs::path &root) {
+    std::erase_if(linked_, [&](const auto &entry) { return within(root, entry.first); });
     std::erase_if(explicitWorkspaces_, [&](const auto &path) { return within(root, path); });
     std::erase_if(engines_, [&](const auto &entry) { return within(root, entry.second.root); });
     std::erase_if(projects_, [&](const auto &entry) { return within(root, entry.first); });
@@ -284,7 +303,8 @@ Json Server::tools() const {
     openSchema["properties"]["reload"] = {{"type", "boolean"}};
     return Json::array(
         {{{"name", "workspace.discover"},
-          {"description", "List authorized roots and bounded project discovery."},
+          {"description",
+           "List active projects and registered linked worktrees available to open."},
           {"inputSchema", object},
           {"annotations", readOnly}},
          {{"name", "workspace.list"},
@@ -337,9 +357,7 @@ Server::Engine &Server::engine(const fs::path &root, const std::string &language
                  {"message", "Language engine is not configured in operator startup policy"}});
         throw std::runtime_error("Language engine is not configured");
     }
-    if (projectNavigation &&
-        !std::any_of(trustedRoots_.begin(), trustedRoots_.end(),
-                     [&](const auto &trusted) { return within(trusted, root); }))
+    if (projectNavigation && !projectTrusted(root))
         throw EngineError(
             {{"code", language == "go" ? "go_workspace_not_trusted" : "lsp_workspace_not_trusted"},
              {"message", "Project indexing requires an operator startup trustedRoots entry"}});
@@ -379,6 +397,20 @@ Server::Engine &Server::engine(const fs::path &root, const std::string &language
 Json Server::call(const std::string &name, const Json &arguments, std::stop_token stop) {
     if (!arguments.is_object())
         throw std::runtime_error("arguments must be an object");
+    // Do not retain even a warm worker after Git unregisters its checkout.
+    if (name != "workspace.close") {
+        std::vector<fs::path> expired;
+        for (const auto &[checkout, link] : linked_)
+            if (!link.valid(checkout))
+                expired.push_back(checkout);
+        for (const auto &checkout : expired)
+            close(checkout);
+    }
+    const auto discoverLinks = [&] {
+        auto repositories = roots_;
+        repositories.insert(repositories.end(), trustedRoots_.begin(), trustedRoots_.end());
+        return worktrees_.discover(repositories, resources_.at("maxDirectoryEntries"), stop);
+    };
     if (name == "workspace.list" || name == "workspace.clientRoots") {
         if (!arguments.empty())
             throw std::runtime_error(name + " accepts no arguments");
@@ -427,7 +459,16 @@ Json Server::call(const std::string &name, const Json &arguments, std::stop_toke
             close(root);
             return {{"root", pathToUtf8(root)}, {"active", false}};
         }
-        const auto root = authorize(supplied);
+        const auto root = resolve(supplied);
+        std::optional<Worktree> link;
+        if (std::none_of(roots_.begin(), roots_.end(),
+                         [&](const auto &allowed) { return within(allowed, root); })) {
+            const auto links = discoverLinks();
+            const auto found = links.find(root);
+            if (found == links.end())
+                throw std::runtime_error("Path is outside startup-authorized workspace roots");
+            link = found->second;
+        }
         if (!fs::is_directory(root))
             throw std::runtime_error("Workspace root is not a directory");
         std::string candidate;
@@ -446,7 +487,7 @@ Json Server::call(const std::string &name, const Json &arguments, std::stop_toke
         std::string selectedProject =
             projects_.contains(root) ? projects_.at(root) : defaultProject_;
         if (arguments.contains("project")) {
-            if (!trusts(root))
+            if (!trusts(link ? link->repository : root))
                 throw std::runtime_error(
                     "Project selection requires operator startup trustedRoots authorization; "
                     "requests cannot grant trust");
@@ -457,7 +498,7 @@ Json Server::call(const std::string &name, const Json &arguments, std::stop_toke
                             [](const auto &part) { return part == ".."; }) ||
                 (relative.extension() != ".sln" && relative.extension() != ".csproj"))
                 throw std::runtime_error("project must be an in-root relative .sln/.csproj path");
-            const auto selected = authorize(pathToUtf8(root / relative));
+            const auto selected = resolve(pathToUtf8(root / relative));
             if (!within(root, selected) || !fs::is_regular_file(selected))
                 throw std::runtime_error("Selected project is outside workspace or not a file");
             // Reject symlink components, even when their destination remains in-root.
@@ -480,6 +521,8 @@ Json Server::call(const std::string &name, const Json &arguments, std::stop_toke
             active_.push_back(root);
             std::sort(active_.begin(), active_.end());
         }
+        if (link)
+            linked_.insert_or_assign(root, *link);
         if (reload)
             std::erase_if(engines_, [&](const auto &entry) { return entry.second.root == root; });
         if (!selectedProject.empty())
@@ -550,7 +593,14 @@ Json Server::call(const std::string &name, const Json &arguments, std::stop_toke
                                   {"languages", languages},
                                   {"truncated", truncated}});
         }
-        return {{"workspaces", workspaces}};
+        Json result = {{"workspaces", workspaces}};
+        if (!roots_.empty()) {
+            Json linked = Json::array();
+            for (const auto &[checkout, link] : discoverLinks())
+                linked.push_back(pathToUtf8(checkout));
+            result["linkedWorktrees"] = std::move(linked);
+        }
+        return result;
     }
     if (name != "semantic.query" && name != "engine.capabilities")
         throw std::runtime_error("Unknown tool");

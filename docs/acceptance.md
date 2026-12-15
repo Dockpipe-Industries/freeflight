@@ -951,6 +951,16 @@ resolved a workflow use to `Client.pipe:42` with six caller references.
 The clangd worker required write access to its configured compilation database
 cache. Denying that write reproduced a separate engine error after startup.
 An existing window’s refresh was outside this backend check.
+
+## Roslyn dependency alignment (2026-12-15)
+
+On Linux x86-64 the pinned .NET SDK regenerated the base and five runtime
+lock graphs. DockPipe `workers.roslyn` passed locked restore, build, safe-source
+and trusted-project tests. The NuGet audit reported no findings including
+transitive dependencies. The Dependabot configuration passed SchemaStore
+validation. Hosted grouping can only be verified after promotion to the
+default branch and a scheduled update.
+
 ## Roslyn warm snapshot measurement (2026-12-13)
 
 The large safe-source fixture now verifies a full reread after watcher overflow

@@ -127,10 +127,11 @@ MSBuild host; process supervision remains the final timeout boundary.
 
 Trusted mode uses Microsoft.CodeAnalysis.Workspaces.MSBuild 5.12.0 and
 Microsoft.Build.Locator 1.11.2. The worker excludes MSBuild runtime assets
-and Locator selects the operator's installed SDK. The compile references
-use Microsoft.Build.Framework 18.7.1 and the other Microsoft.Build
-packages at 17.14.28. The worker pins Pkcs and Xml to 11.0.0, and excludes
-StringTools 18.12.2 from runtime assets. Dependency vulnerability checks
+and Locator selects the operator's installed SDK. Keep the Microsoft.Build, Framework,
+Tasks.Core, Utilities.Core and StringTools compile references on the same
+release when updating the project and regenerating its lockfile. These packages
+have exact version constraints within the MSBuild family. StringTools also
+excludes runtime assets. Dependency vulnerability checks
 on FreeFlight itself remain strict. Trusted workspace load warnings are preserved separately as described below. The trusted mode requires a compatible .NET SDK and the repository's
 necessary targeting packs/workloads. The standalone bundle remains SDK-free for
 safe-source mode; it does not contain a complete SDK for trusted evaluation.

@@ -20,6 +20,13 @@ def git(directory, *arguments):
                    check=True, capture_output=True)
 
 
+def rewrite_marker(marker, contents):
+    """Update an existing .git file without recreating Git for Windows' hidden file."""
+    with marker.open("r+b") as stream:
+        stream.write(contents)
+        stream.truncate()
+
+
 @unittest.skipUnless(shutil.which("git"), "Requires Git worktree support")
 class Worktrees(unittest.TestCase):
     def setUp(self):
@@ -74,9 +81,9 @@ class Worktrees(unittest.TestCase):
             self.denied(client, forged)
             marker = self.first / ".git"
             original = marker.read_bytes()
-            marker.write_bytes((self.second / ".git").read_bytes())
+            rewrite_marker(marker, (self.second / ".git").read_bytes())
             self.denied(client, self.first)
-            marker.write_bytes(original)
+            rewrite_marker(marker, original)
             active = client.ok("workspace.list")["workspaces"]
             self.assertNotIn(str(self.first), [item["root"] for item in active])
             client.ok("workspace.open", root=str(self.first))
@@ -104,8 +111,8 @@ class Worktrees(unittest.TestCase):
             marker = self.first / ".git"
             registration = Path(marker.read_text(encoding="utf-8").removeprefix("gitdir: ").strip())
             backlink = registration / "gitdir"
-            marker.write_text("gitdir: " + os.path.relpath(registration, self.first) + "\n",
-                              encoding="utf-8")
+            relative = os.path.relpath(registration, self.first)
+            rewrite_marker(marker, f"gitdir: {relative}\n".encode("utf-8"))
             backlink.write_text(os.path.relpath(marker, registration) + "\n", encoding="utf-8")
             client.ok("workspace.open", root=str(self.first))
             (registration / "commondir").write_text(str(self.base), encoding="utf-8")

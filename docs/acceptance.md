@@ -1015,5 +1015,8 @@ delays are separate from the test suite.
   navigation commands per checkout. Cold clangd indexing needed retries.
   Claude Code reported connected outside the read-only sandbox. Codex CLI
   confirmed the enabled configuration. No active client session was restarted.
-- [ ] Native macOS and Windows, packaged upgrades and interactive Codex and
-  Claude Code sessions with the new executable remain unverified.
+- [x] The [initial CI run](https://github.com/Dockpipe-Industries/freeflight/actions/runs/49647375115)
+  passed macOS 26 and Linux qualification. Two Windows fixtures failed while
+  overwriting hidden Git markers. The revised tests update the files in place.
+- [ ] Combined Go and C++ navigation on native macOS and Windows, packaged
+  upgrades and interactive client sessions remain unverified.

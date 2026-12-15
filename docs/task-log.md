@@ -1850,3 +1850,11 @@ the prior version. Configured Codex and Claude Code to use the same operator
 policy, retaining the previous trust list and main-checkout C++ mappings.
 Verified both saved commands against live Git registrations and two revisions.
 The installed server still uses the existing provisioned runtime and toolchains.
+
+### Windows worktree fixtures
+
+[Windows CI](https://github.com/Dockpipe-Industries/freeflight/actions/runs/49647375115/job/152910631331)
+failed when two tests opened Git's hidden checkout marker for overwrite.
+Update the existing file in place and truncate any remaining bytes. This keeps
+the original file attributes and exercises the same invalid and relative pointers.
+All six worktree tests passed locally on Linux with both navigation backends.

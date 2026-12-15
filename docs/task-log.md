@@ -1818,3 +1818,17 @@ expected check, and a subsequent simulated promotion passed.
 - On Linux x86-64, DockPipe `repo.check` and `workers.roslyn` passed with the
   pinned SDK, including safe-source and trusted project tests. The controlled
   timing comparison is in [acceptance](acceptance.md#roslyn-warm-snapshot-measurement-2026-12-13).
+
+## 2026-12-15 — C++ compilation databases across worktrees
+
+- Reproduced successful workspace activation followed by `lsp_backend_unavailable`
+  on two managed checkouts. The pinned database described a separate checkout.
+  The first worktree had no local database. Generating an external database
+  alone did not change the pin. Direct selection worked with host-visible
+  standard includes. System CMake 3.22.1 was too old for the server, so the
+  existing staged CMake 3.31.6 was used for the successful build.
+- Preserved explicit pins, added opt-in bounded local discovery and exact
+  startup root/build pairs, and resolved aliases before source containment
+  checks. No worktree-specific path mapping or persistent policy change.
+- Verified through the rebuilt stdio MCP server and recorded the scope and
+  limitations in [acceptance](acceptance.md#c-worktree-database-selection-2026-12-15).

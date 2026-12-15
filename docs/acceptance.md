@@ -965,3 +965,24 @@ priming query about 4.9 seconds after open began and the measured query at
 23,068,787 bytes read and two snapshots reused. The revised fixture read
 56 bytes and reused three snapshots on the same worker. The experiment's
 delays are separate from the test suite.
+
+## C++ worktree database selection (2026-12-15)
+
+- [x] Linux x86-64, Node 24.11.1, clangd 20.1.8, GCC 11.4, CMake 3.31.6
+  for the server. DockPipe `core.build` and `core.test` passed (2/2).
+  `integration.lsp` passed eight tests including all five C++ tests. Six
+  optional Python and PipeLang checks were skipped.
+- [x] Two existing DockPipe-managed Git worktrees reproduced the original
+  capabilities failure with a database covering the main checkout. In a single
+  rebuilt MCP server, exact startup associations to separate external CMake
+  builds passed with both fresh and reused caches. Each build compiled one
+  real POSIX SDK translation unit with explicit host standard include paths.
+  Each source-scoped exact symbol query located the method at line 40, column
+  27 (one-based). Definition returned line 12 and references returned exactly
+  lines 41, 61 and 74 for its helper.
+- [x] Fixture coverage includes discovery with a stale namesake, external
+  working directories, relative paths, canonical aliases, symlink escapes,
+  missing and conflicting builds, and an unavailable container directory.
+- [ ] Full application indexing, actual Flatpak/container builds, Windows and
+  macOS remain unverified. Unscoped symbol results varied on initial indexing
+  in whether the header declaration accompanied the implementation.

@@ -98,8 +98,11 @@ requests cannot change trust, toolchain paths, the module cache, or gopls option
 
 The optional Python, C++, and PipeLang workers use the same startup project
 trust. Python uses a configured Pyright module with interpreter discovery
-disabled. C++ consumes an operator-supplied compilation database and does not
-execute its compiler commands. clangd config discovery and query-driver probing
+disabled. C++ consumes a startup-pinned compilation database or, with explicit
+`auto` opt-in, build metadata discovered inside the trusted workspace. Only
+startup configuration can associate an external build directory with a root.
+These settings grant no additional workspace access. FreeFlight does not
+execute compiler commands. clangd config discovery and query-driver probing
 are disabled. PipeLang uses configured absolute tool paths and explicit source
 roots contained in the selected workspace. These are normal local-process
 boundaries. The servers can read dependencies and build metadata under the

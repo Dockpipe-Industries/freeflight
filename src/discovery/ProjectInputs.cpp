@@ -92,8 +92,8 @@ std::string manifest(const fs::path &root, const fs::path &directory, size_t lim
     return contents;
 }
 
-void preparePipe(const fs::path &root, const fs::path &sdk, const Inventory &inventory,
-                 Rules &rules, std::vector<std::string> &command, Json &params) {
+void preparePipe(const fs::path &root, const Inventory &inventory, Rules &rules,
+                 std::vector<std::string> &command, const Json &params) {
     if (inventory.sources.empty())
         throw std::runtime_error("No PipeLang source files in this checkout");
     std::map<fs::path, std::string> roots;
@@ -136,11 +136,6 @@ void preparePipe(const fs::path &root, const fs::path &sdk, const Inventory &inv
                 throw std::runtime_error("PipeLang source root crosses a repository boundary");
         selected.add(key);
         command.push_back(pathToUtf8(directory));
-    }
-    if (!sdk.empty()) {
-        std::vector<std::string> compilerRoots(command.begin() + 6, command.end());
-        compilerRoots.push_back(pathToUtf8(sdkDirectory(sdk, "sdk/libraries")));
-        params["compilerRoots"] = compilerRoots;
     }
 }
 
@@ -223,7 +218,7 @@ void ProjectInputs::prepare(const std::string &language, std::vector<std::string
     }
     try {
         fs::path sdk;
-        if (command.size() > 6 && command[6] == "--sdk") {
+        if (!pipe && command.size() > 6 && command[6] == "--sdk") {
             if (command.size() < 8 || !pathFromUtf8(command[7]).is_absolute())
                 throw std::runtime_error("Expected absolute SDK directory");
             sdk = pathFromUtf8(command[7]);
@@ -237,7 +232,7 @@ void ProjectInputs::prepare(const std::string &language, std::vector<std::string
             if (command.size() > 6)
                 throw std::runtime_error("Invalid automatic PipeLang settings");
             auto inventory = scan(root, {}, true, limits, remaining, stop, rules);
-            preparePipe(root, sdk, inventory, rules, command, params);
+            preparePipe(root, inventory, rules, command, params);
             discovered_ = true;
             return;
         }

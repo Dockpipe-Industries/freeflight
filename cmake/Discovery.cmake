@@ -10,10 +10,13 @@ target_include_directories(compile-discovery PRIVATE "${pipelang_SOURCE_DIR}/src
 target_link_libraries(compile-discovery PRIVATE pipelang_model_compiler)
 
 function(compile_policy target model)
-    set(header "${CMAKE_CURRENT_BINARY_DIR}/generated/${target}/Discovery.hpp")
+    set(directory "${CMAKE_CURRENT_BINARY_DIR}/generated/${target}")
+    file(MAKE_DIRECTORY "${directory}")
+    set(header "${directory}/Discovery.hpp")
     add_custom_command(OUTPUT "${header}"
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated/${target}"
-        COMMAND compile-discovery "${header}" "${model}" ${ARGN}
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${ARGN} "${directory}"
+        COMMAND compile-discovery "${model}"
+        WORKING_DIRECTORY "${directory}"
         DEPENDS compile-discovery ${ARGN}
         VERBATIM)
     target_sources(${target} PRIVATE "${header}")
@@ -24,3 +27,18 @@ endfunction()
 
 # Only the compiler library is needed at build time. Keep the SDK CLI out of ALL.
 set_target_properties(pipelang-modelc PROPERTIES EXCLUDE_FROM_ALL TRUE)
+
+# Embed only source fragments from the hash-pinned SDK. The editor never opens an SDK path.
+file(GLOB_RECURSE library_sources RELATIVE "${pipelang_SOURCE_DIR}/sdk/libraries"
+    "${pipelang_SOURCE_DIR}/sdk/libraries/*.pipe")
+set(fragments "")
+foreach(path IN LISTS library_sources)
+    file(READ "${pipelang_SOURCE_DIR}/sdk/libraries/${path}" source)
+    string(APPEND fragments "{ {}, R\"PL(${source})PL\", \"sdk/${path}\" },\n")
+endforeach()
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/SdkFragments.inc" CONTENT "@fragments@" @ONLY)
+add_executable(freeflight-modelc src/discovery/EditorCompiler.cpp)
+target_include_directories(freeflight-modelc PRIVATE
+    "${CMAKE_CURRENT_BINARY_DIR}" "${pipelang_SOURCE_DIR}/src/native/model-compiler")
+target_link_libraries(freeflight-modelc PRIVATE pipelang_model_compiler)
+install(TARGETS freeflight-modelc RUNTIME DESTINATION bin)

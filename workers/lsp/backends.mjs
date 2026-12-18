@@ -152,7 +152,7 @@ export async function configureBackend(language, args, root, context) {
       options: {
         executablePath: args[1],
         entryUri: pathToFileURL(entry).href,
-        sourceRoots: context.compilerRoots ?? sourceRoots,
+        sourceRoots,
         timeoutMs: 12_000,
         maxOutputBytes: 4 * 1024 * 1024,
       },

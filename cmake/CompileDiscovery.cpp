@@ -3,17 +3,27 @@
 #include <iostream>
 #include <sstream>
 
-/// Compile the checked-in policy and optional tests using the pinned native model compiler.
+/// Build a fixed policy target from the staged inputs in its private build directory.
 int main(int argc, char **argv) {
+    if (argc != 2)
+        return 1;
+    const std::string model = argv[1];
+    const bool tests = model == "DiscoveryTests";
+    if (!tests && model != "ProjectRules")
+        return 1;
+
     std::ostringstream source;
-    for (int index = 3; index < argc; ++index) {
-        std::ifstream input(argv[index]);
-        if (!input || !(source << input.rdbuf() << '\n'))
+    std::ifstream rules("ProjectRules.pipe");
+    if (!(source << rules.rdbuf()))
+        return 1;
+    if (tests) {
+        std::ifstream assertions("DiscoveryTests.pipe");
+        if (!(source << '\n' << assertions.rdbuf()))
             return 1;
     }
     try {
-        const auto result = pipelang::models::compileObjects(source.str(), {argv[2]}, "discovery");
-        std::ofstream output(argv[1]);
+        const auto result = pipelang::models::compileObjects(source.str(), {model}, "discovery");
+        std::ofstream output("Discovery.hpp");
         output << result.at("header").get<std::string>();
         output.close();
         return output ? 0 : 1;

@@ -1100,3 +1100,11 @@ suites, including the generated policy tests. The unchanged LSP suite passed
 the activation change passed 4/4. An MCP probe against checkout 67f5c10
 reproduced the exact C++ and PipeLang definition and reference ranges above.
 The compiler and runtime headers came from the pinned 12c54d33 SDK.
+
+### Unchanged LSP adapter (2026-12-18)
+
+On Linux, the combined release build passed all four native suites and the
+separate activation test. With the adapter restored from dev and only the
+bundled editor compiler supplying PipeLang libraries, the same registered
+worktree returned both definitions and all five reference locations above.
+No additional workspace root or project settings were supplied.

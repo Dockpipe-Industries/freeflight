@@ -1922,3 +1922,11 @@ and passes compiler inputs to the existing LSP adapter. Restored the original
 Python suites and added PipeLang assertions under CTest. The machine-wide
 C++ discovery setting preserves legacy database-only behavior for plain auto.
 See [native discovery evidence](acceptance.md#native-discovery-revision-2026-12-18).
+
+## 2026-12-18 — Keep SDK resolution in the native compiler
+
+Restored the LSP adapter from dev. The native editor compiler resolves missing
+imports from the pinned libraries without accepting SDK paths or exposing
+library locations as project results. The policy build helper now reads and
+writes fixed names in each target's build directory, removing the command-line
+file paths flagged by CodeQL. See [validation](acceptance.md#unchanged-lsp-adapter-2026-12-18).

@@ -37,10 +37,7 @@ entries for any other engines used by that server.
     "/freeflight/workers/lsp/worker.mjs",
     "pipelang",
     "/runtime/pipelang/language-server.js",
-    "/runtime/pipelang/bin/pipelang-modelc",
-    "auto",
-    "--sdk",
-    "/opt/pipelang"
+    "/freeflight/bin/freeflight-modelc"
   ]
 }
 ```
@@ -55,7 +52,7 @@ Keep the LSP worker directory intact when updating an existing installation.
 | --- | --- |
 | Python | Pyright's tracked source workspace and static imports. Use the published Node language-server module with its package and built-in typeshed intact. The adapter supplies no usable interpreter and isolates executable search. Dynamic imports and interpreter-dependent dependencies have limited coverage. [Pyright import resolution](https://github.com/microsoft/pyright/blob/main/docs/import-resolution.md) |
 | C++ | clangd's index from build metadata or inferred translation units. Supply all generated headers, compile options, and system include paths needed by the selected toolchain. The worker copies in-root compile units into the configured writable cache. It disables clangd config discovery and compiler probing. [clangd compile commands](https://clangd.llvm.org/design/compile-commands) |
-| PipeLang | Ordinary-model semantics for the listed `.pipe` source roots and the entry's import closure. Configure the owning compiler's headless editor server and a compatible installed `pipelang-modelc`. The worker discovers an entry and up to sixteen project source roots within the selected workspace. [PipeLang assessment](../../docs/go-navigation.md#what-pipelang-already-exposes) |
+| PipeLang | Ordinary-model semantics for the listed `.pipe` source roots and the entry's import closure. Configure the owning compiler's headless editor server and the bundled `freeflight-modelc` for SDK imports. The worker discovers an entry and up to sixteen project source roots within the selected workspace. [PipeLang assessment](../../docs/go-navigation.md#what-pipelang-already-exposes) |
 
 ## Automatic project discovery
 
@@ -72,12 +69,11 @@ engine open. Reopen with `reload: true` after changing the project layout.
 The optional `--sdk` pair points at a provisioned PipeLang toolchain tree.
 Omit both arguments for projects that do not need these dependencies. The
 compiler can read `sdk/libraries` under that tree. Inferred C++ commands add
-`sdk/pipeview/model/native/include` and `modules/json/include` there. Use
-matching compiler and library versions. The SDK is an analysis dependency.
-Its path does not become an authorized workspace or a navigation destination.
-
-PipeLang defaults to automatic selection when given just the editor server and
-compiler. It scans regular `.pipe` files, groups them beneath conventional
+The bundled native editor compiler resolves missing imports from embedded
+PipeLang libraries pinned at build time. Project modules take precedence.
+The optional C++ `--sdk` pair adds `sdk/pipeview/model/native/include` and
+`modules/json/include` from the provisioned SDK to inferred commands.
+The SDK does not become an authorized workspace or navigation destination.
 `src` directories or their containing directories, and removes overlapping
 roots. A literal `--project-entry` in a sibling CMakeLists.txt can select an
 existing file beneath `src`. FreeFlight never executes CMake. Otherwise it

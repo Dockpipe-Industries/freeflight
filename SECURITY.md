@@ -110,8 +110,8 @@ These settings grant no additional workspace access. FreeFlight does not
 execute compiler commands. When metadata is absent, discovery mode can infer
 commands for sources in the checkout. clangd config discovery and query-driver
 probing are disabled. PipeLang uses configured absolute tool paths and explicit
-or discovered project sources inside the selected workspace. Optional startup
-`--sdk` paths allow analysis of installed PipeLang libraries and headers as
+or discovered project sources inside the selected workspace. The native editor compiler embeds pinned SDK libraries. Optional C++ startup
+`--sdk` paths allow analysis of installed PipeLang headers as
 dependencies. Project files and MCP requests cannot supply SDK locations or
 grant access to them as workspaces. These are normal local-process
 boundaries. The servers can read dependencies and build metadata under the

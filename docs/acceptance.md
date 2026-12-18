@@ -934,3 +934,135 @@ An offline replay of the recorded #82 timeline and commit rejected the
 indirect merge. A simulated subsequent promotion of a newly qualified
 source accepted only the new merge with #82 still in the history.
 Hosted staging publication and deployment remain unverified.
+
+## MCP discovery compatibility (2026-12-13)
+
+On Linux x86-64, the Codex Desktop 0.177.1 app server rejected the previous
+FreeFlight response to its initial MCP 2026-07-28 `server/discover` request.
+Replaying the exchange with either cache field alone still failed. With both
+fields present the client recognized discovery. The corrected local build
+returned private, immediately stale hints on discovery and tool listing.
+
+A fresh instance of Desktop's bundled app server with an isolated copy of
+the FreeFlight registration reported ready, enumerated seven tools, and
+executed calls against the installed binary. C++ resolved `Server::call` to
+`src/server.cpp:379` and its scoped reference to `src/main.cpp:202`. PipeLang
+resolved a workflow use to `Client.pipe:42` with six caller references.
+The clangd worker required write access to its configured compilation database
+cache. Denying that write reproduced a separate engine error after startup.
+An existing window’s refresh was outside this backend check.
+
+## Roslyn dependency alignment (2026-12-15)
+
+On Linux x86-64 the pinned .NET SDK regenerated the base and five runtime
+lock graphs. DockPipe `workers.roslyn` passed locked restore, build, safe-source
+and trusted-project tests. The NuGet audit reported no findings including
+transitive dependencies. The Dependabot configuration passed SchemaStore
+validation. Hosted grouping can only be verified after promotion to the
+default branch and a scheduled update.
+
+## Roslyn warm snapshot measurement (2026-12-13)
+
+The large safe-source fixture now verifies a full reread after watcher overflow
+immediately before measuring warm queries. The direct definition must read only
+`Use.cs` and reuse three large snapshots. Workspace symbol lookup must reuse all
+four files without reading source bytes. Periodic revalidation still requires
+a full reread and the expected diagnostic after a timestamp-preserving edit.
+
+On Linux x86-64 with the pinned .NET SDK, a local timing experiment placed the
+priming query about 4.9 seconds after open began and the measured query at
+5.7 seconds. The previous fixture reproduced the Ubuntu ARM64 failure with
+23,068,787 bytes read and two snapshots reused. The revised fixture read
+56 bytes and reused three snapshots on the same worker. The experiment's
+delays are separate from the test suite.
+
+## C++ worktree database selection (2026-12-15)
+
+- [x] Linux x86-64, Node 24.11.1, clangd 20.1.8, GCC 11.4, CMake 3.31.6
+  for the server. DockPipe `core.build` and `core.test` passed (2/2).
+  `integration.lsp` passed eight tests including all five C++ tests. Six
+  optional Python and PipeLang checks were skipped.
+- [x] Two existing DockPipe-managed Git worktrees reproduced the original
+  capabilities failure with a database covering the main checkout. In a single
+  rebuilt MCP server, exact startup associations to separate external CMake
+  builds passed with both fresh and reused caches. Each build compiled one
+  real POSIX SDK translation unit with explicit host standard include paths.
+  Each source-scoped exact symbol query located the method at line 40, column
+  27 (one-based). Definition returned line 12 and references returned exactly
+  lines 41, 61 and 74 for its helper.
+- [x] Fixture coverage includes discovery with a stale namesake, external
+  working directories, relative paths, canonical aliases, symlink escapes,
+  missing and conflicting builds, and an unavailable container directory.
+- [ ] Full application indexing, actual Flatpak/container builds, Windows and
+  macOS remain unverified. Unscoped symbol results varied on initial indexing
+  in whether the header declaration accompanied the implementation.
+
+## Linked Git worktrees (2026-12-15)
+
+- [x] Linux x86-64 with Git 2.34.1 and staged CMake 3.31.6. DockPipe
+  `core.build`, `core.test` (protocol, worktrees, process) and `lint` passed.
+  The installed MCP server accepted the original checkout but rejected its
+  external worktree. The rebuilt server opened and closed that worktree with
+  either the main repository or its parent source folder as the sole trusted root.
+- [x] All six `tests/worktrees.py` tests passed with the Go toolchain variables
+  from [Go setup](../workers/go/README.md) and `FREEFLIGHT_CLANGD` set.
+  Without both backends the combined semantic test is skipped. Tests cover
+  post-startup creation, separate Git directories, relative metadata, Unicode
+  and spaces, different directory depths, source-only trust, unrelated
+  repositories, copied and mismatched pointers, symlink escape and removal.
+- [x] Two detached revisions in one stdio MCP server returned exact, different
+  Go and C++ definition and reference positions using gopls and clangd with
+  local databases. Cross-checkout file requests failed. A Linux process-tree
+  check observed eight descendants, four after removal and revalidation,
+  then none after closing the remaining checkout.
+- [x] Five existing Go tests including real DockPipe and five existing C++ tests
+  passed. The raw local CMake database failed the FreeFlight header check.
+  The operator database with explicit host system include paths passed.
+- [x] Local Linux activation discovered all 65 linked DockPipe worktrees and
+  opened and closed all 66 checkouts including the main one. Both clients'
+  saved launch commands passed real stdio Go, native SDK C++ and desktop C++
+  definitions and references on two external revisions. Each used 168 generated
+  navigation commands per checkout. Cold clangd indexing needed retries.
+  Claude Code reported connected outside the read-only sandbox. Codex CLI
+  confirmed the enabled configuration. No active client session was restarted.
+- [x] The [initial CI run](https://github.com/Dockpipe-Industries/freeflight/actions/runs/49647375115)
+  passed macOS 26 and Linux qualification. Two Windows fixtures failed while
+  overwriting hidden Git markers. The revised tests update the files in place.
+- [ ] Combined Go and C++ navigation on native macOS and Windows, packaged
+  upgrades and interactive client sessions remain unverified.
+
+## Multi-repository navigation follow-up (2026-12-15, #101)
+
+- [x] Linux x86-64, Node 24 and clangd 20. DockPipe repo.check, core.build,
+  core.test (3/3), lint and integration.lsp passed. Of 15 LSP checks, 13
+  ran successfully including all six C++ checks. Two optional PipeLang
+  interface checks were skipped.
+- [x] All eight worktree tests passed with clangd and gopls enabled. One stdio
+  MCP process discovered two post-startup Git revisions and navigated both
+  alongside an independent repository. Exact symbol, definition and reference
+  offsets differed by revision. Three staged databases held distinct source
+  and include paths. Coverage includes nested Git namesakes, stale registration
+  revocation, relative traversal denial, unrelated roots and partial warnings.
+- [x] Additional local MCP probes with TypeScript, JavaScript and safe-source
+  Roslyn confirmed the incoming and outgoing method names at each of three
+  roots. The C++ adapter does not expose call hierarchy.
+- [x] An offline Docker build of an independent Qt component exported three
+  translation units. Host clangd with explicit source and build mappings
+  located a class in its header and round-tripped a reference in another
+  translation unit to that definition.
+- [ ] Container-only Qt SDK headers were unavailable on the host. Full SDK
+  semantics, application-wide indexing, Flatpak and native macOS and Windows
+  execution of these changes remain unverified.
+
+## PR #98 discovery priority and Git fixture isolation (2026-12-15)
+
+- [x] Before the fix, one directory entry was exhausted by a broad folder in
+  all three tested startup configurations. Inheriting a second temporary
+  repository's Git paths also caused the fixture's first commit to fail.
+- [x] After the fix on Linux x86-64, MCP open and discovery found the explicit
+  repository's checkout with the same one-entry limit. A broad folder alone
+  remained bounded. Two explicit repositories shared the limit in order.
+  The fixture created its own index and checkout without adding files to
+  the other repository's metadata or changing the parent's Git environment.
+- [x] DockPipe core.build, core.test (3/3) and lint passed. All ten worktree
+  tests passed with gopls and clangd. Native macOS and Windows reruns pending.

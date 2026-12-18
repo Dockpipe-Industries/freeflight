@@ -213,9 +213,26 @@ try:
         assert len(references) == 1 and pathlib.Path(references[0]["file"]).name == "Use.cs", references
         assert call("diagnostics", file="Large0.cs")["result"] == []
         assert {x["name"] for x in call("symbols", file="Large2.cs")["result"]} == {"Large2", "Value"}
-        # Settle filesystem notifications, then establish and measure a warm snapshot.
-        time.sleep(0.2)
-        call("definition", file="Use.cs", line=0, character=use.index("Value"))
+
+        # Overflow the watcher cache before measuring reuse. The earlier semantic
+        # queries can consume the five-second lifetime of individual snapshots.
+        generation = call("capabilities")["result"]["refreshStats"]["invalidationGeneration"]
+        for index in range(4200):
+            (root / f"event-{index}.txt").write_text("event")
+        deadline = time.monotonic() + 10
+        while call("capabilities")["result"]["refreshStats"]["invalidationGeneration"] <= generation:
+            if time.monotonic() >= deadline:
+                raise AssertionError("watcher cache overflow did not invalidate")
+            time.sleep(0.05)
+
+        # The invalidation must refresh all four files in one query. Start the
+        # warm checks from these fresh snapshots, including the indirect inputs.
+        before = call("capabilities")["result"]["refreshStats"]["bytesRead"]
+        refreshed = call("definition", file="Use.cs", line=0, character=use.index("Value"))
+        after = call("capabilities")["result"]["refreshStats"]["bytesRead"]
+        assert refreshed["result"] == definition
+        assert after - before == sum(sizes.values()), (before, after, sizes)
+
         before = call("capabilities")["result"]["refreshStats"]
         warm = call("definition", file="Use.cs", line=0, character=use.index("Value"))
         after = call("capabilities")["result"]["refreshStats"]
@@ -235,18 +252,7 @@ try:
         os.utime(root / "Use.cs", ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
         changed = call("definition", file="Use.cs", line=0, character=use.index("Value"))["result"]
         assert pathlib.Path(changed[0]["file"]).name == "Large1.cs", changed
-        # Exercise bounded watcher bookkeeping with more distinct paths than its cache.
-        generation = call("capabilities")["result"]["refreshStats"]["invalidationGeneration"]
-        for index in range(4200):
-            (root / f"event-{index}.txt").write_text("event")
-        deadline = time.monotonic() + 10
-        while call("capabilities")["result"]["refreshStats"]["invalidationGeneration"] <= generation and time.monotonic() < deadline:
-            time.sleep(0.05)
-        assert call("capabilities")["result"]["refreshStats"]["invalidationGeneration"] > generation, "watcher cache overflow did not invalidate"
-        before = call("capabilities")["result"]["refreshStats"]["bytesRead"]
-        assert "result" in call("definition", file="Use.cs", line=0, character=use.index("Value"))
-        after = call("capabilities")["result"]["refreshStats"]["bytesRead"]
-        assert after - before == sum(sizes.values()), (before, after, sizes)
+
         # Periodic content revalidation bounds missed/delayed watcher notifications.
         dependency = root / "Large1.cs"
         stamp = dependency.stat()

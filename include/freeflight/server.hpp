@@ -1,5 +1,6 @@
 #pragma once
 #include "freeflight/process.hpp"
+#include "freeflight/worktrees.hpp"
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -42,12 +43,19 @@ class Server {
                                 const std::filesystem::path &file, const std::string &language,
                                 std::stop_token stop) const;
     std::vector<std::filesystem::path> trustedRoots_;
+    Worktrees worktrees_;
+    std::map<std::filesystem::path, Worktree> linked_;
+    /// Search access and trust roots together under one cancellable entry budget.
+    std::map<std::filesystem::path, Worktree> discoverLinks(std::stop_token stop) const;
+    bool projectTrusted(const std::filesystem::path &root) const;
     bool trusts(const std::filesystem::path &root) const;
     std::string defaultProject_;
     std::map<std::filesystem::path, std::string> projects_;
     std::map<std::filesystem::path, std::string> associations_;
     std::map<std::string, std::vector<std::string>> commands_;
     std::map<std::string, Engine> engines_;
+    /// Resolve an absolute path without granting access. Callers must check containment.
+    std::filesystem::path resolve(const std::string &path) const;
     std::filesystem::path authorize(const std::string &path) const;
     void close(const std::filesystem::path &root);
     Engine &engine(const std::filesystem::path &root, const std::string &language,

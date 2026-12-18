@@ -27,7 +27,7 @@ entries for any other engines used by that server.
     "/freeflight/workers/lsp/worker.mjs",
     "cpp",
     "/runtime/clangd/bin/clangd",
-    "auto",
+    "discover",
     "/cache/freeflight/clangd",
     "--sdk",
     "/opt/pipelang"
@@ -59,6 +59,11 @@ Keep the LSP worker directory intact when updating an existing installation.
 
 ## Automatic project discovery
 
+The core compiles `src/discovery/ProjectRules.pipe` with the pinned PipeLang
+compiler during the CMake build. No project scripts run during discovery.
+The existing LSP adapter forwards the server-selected compiler roots to the
+editor and keeps direct navigation restricted to the project roots.
+
 Use the same startup commands for all projects. No repository files or worktree
 paths are required in the configuration. Keep the existing trust boundary and
 call `workspace.open` with the checkout or project directory. Discovery runs on
@@ -83,13 +88,14 @@ to narrow the search. Existing explicit entry and source-root arguments still
 select just those paths and must all be inside the workspace.
 
 C++ first uses local or verified inherited build metadata. When no database
-exists, `auto` indexes local translation units with C17 or C++20, adding the
+exists, `discover` indexes local translation units with C17 or C++20, adding the
 checkout, include and src directories. Capabilities report `inferred-commands`
 and `degradedFidelity`. Build-specific flags, generated files and external
 dependencies can be missing. Invalid or ambiguous databases still produce
-errors. On Linux the worker can match native /usr/bin/c++ commands to a
+errors. With inferred flags on Linux the worker can match /usr/bin/c++ to a
 versioned GCC installation using the driver symlink and header files, without
-executing a compiler. Explicit toolchain flags take precedence.
+executing a compiler. Existing databases keep their own flags. The legacy
+`auto` mode without `--sdk` continues to require a database.
 
 ## Selecting a compilation database for each C++ workspace
 

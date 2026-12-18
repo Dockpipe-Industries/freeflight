@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from go_navigation import engine
-from lsp_navigation import CLANGD, PIPE_COMPILER, PIPE_SERVER, capability, command, query
+from lsp_navigation import CLANGD, capability, command, query
 from navigation_client import GENERATED, configured_server
 
 
@@ -189,47 +189,6 @@ class Worktrees(unittest.TestCase):
             result = client.tool("semantic.query", language="cpp", root=str(self.first),
                                  operation="definition", arguments={"file": "../independent/lib.cpp"})
             self.assertTrue(result["isError"])
-
-    @unittest.skipUnless(CLANGD and PIPE_SERVER and PIPE_COMPILER, "Requires clangd and PipeLang")
-    def test_discovery_with_shared_toolchain(self):
-        """Use the same startup settings for two checkouts created after initialization."""
-        self.initialize()
-        sdk = self.base / "sdk installation"
-        headers = sdk / "sdk/pipeview/model/native/include"
-        headers.mkdir(parents=True)
-        (sdk / "modules/json/include").mkdir(parents=True)
-        (headers / "fixture.hpp").write_text("constexpr int answer = 42;\n")
-        library = sdk / "sdk/libraries/example/src"
-        library.mkdir(parents=True)
-        (library / "Value.pipe").write_text(
-            "module Example.Library;\npublic model Class Value {\n"
-            "    public int Read() { return 42; }\n}\n")
-        engines = {
-            "cpp": command("cpp", CLANGD, "auto", self.base / "cache", "--sdk", sdk),
-            "pipelang": command("pipelang", PIPE_SERVER, PIPE_COMPILER, "auto", "--sdk", sdk),
-        }
-        with configured_server(self.base, None, [self.repo], engines) as client:
-            self.add(client)
-            for index, checkout in enumerate((self.first, self.second)):
-                project = checkout / f"project{index}" / "src"
-                project.mkdir(parents=True)
-                entry = project / "Entry.pipe"
-                entry.write_text("module Example.App;\nimport Example.Library;\n"
-                                 "public model Class Entry {\n"
-                                 "    public int Run() { var value = new Value(); return value.Read(); }\n}\n")
-                host = project / "host.cpp"
-                host.write_text('#include <fixture.hpp>\nint local = answer;\nint read() { return local; }\n')
-                client.ok("workspace.open", root=str(checkout))
-                capability(client, checkout, "cpp", "inferred-commands")
-                capability(client, checkout, "pipelang", "discovered-import-closure")
-                cpp = query(client, checkout, "cpp", "definition", file=str(host),
-                            line=2, character=20, format="citations")
-                self.assertEqual(cpp["items"], [f"project{index}/src/host.cpp:2"])
-                pipe = query(client, checkout, "pipelang", "references", file=str(entry),
-                             line=3, character=entry.read_text().splitlines()[3].index("Read"),
-                             includeDeclaration=True, format="citations")
-                self.assertEqual(pipe["items"], [f"project{index}/src/Entry.pipe:4"])
-                self.denied(client, sdk)
 
     def test_membership(self):
         self.initialize()

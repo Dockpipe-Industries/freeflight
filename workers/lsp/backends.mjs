@@ -5,7 +5,6 @@ import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { within } from "./locations.mjs";
 import { cppSource, selectCommands } from "./compilation-database.mjs";
-import { pipeProject, sdkDirectory } from "./project-discovery.mjs";
 
 const disabledExecutables = fileURLToPath(new URL("./no-executable-search", import.meta.url));
 const nodeStdio = fileURLToPath(new URL("./node-stdio.cjs", import.meta.url));
@@ -57,29 +56,19 @@ async function clangdDatabase(root, database, cache, associations, context) {
   if (!cache || !isAbsolute(cache))
     throw new Error("Configure an absolute clangd cache path");
 
-  let sdk;
-  if (associations[0] === "--sdk") {
-    sdk = associations[1];
-    if (!sdk || !isAbsolute(sdk))
-      throw new Error("Expected an absolute SDK directory after --sdk");
-    associations = associations.slice(2);
-  }
-  const { selected, skipped, inferred } = await selectCommands(root, database, associations, context, cache, sdk);
+  const { selected, skipped } = await selectCommands(root, database, associations, context, cache);
   const entry = selected[0].file;
-  const payload = JSON.stringify(selected);
-  if (Buffer.byteLength(payload) > 32 * 1024 * 1024)
-    throw new Error("Prepared compilation database exceeds 32 MiB. Open a smaller project.");
   const digest = createHash("sha256").update(root).digest("hex");
   const directory = join(cache, digest);
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const temporary = join(directory, randomUUID());
   try {
-    await writeFile(temporary, payload, { mode: 0o600 });
+    await writeFile(temporary, JSON.stringify(selected), { mode: 0o600 });
     await rename(temporary, join(directory, "compile_commands.json"));
   } finally {
     await rm(temporary, { force: true });
   }
-  return { directory, entry, skipped, inferred };
+  return { directory, entry, skipped };
 }
 
 export function languageId(language, file) {
@@ -127,7 +116,7 @@ export async function configureBackend(language, args, root, context) {
       throw new Error("C++ takes clangd, a compilation database and a cache path");
 
     await requireFile(args[0], "clangd executable", true);
-    const { directory, entry, skipped, inferred } = await clangdDatabase(root, args[1], args[2], args.slice(3), context);
+    const { directory, entry, skipped } = await clangdDatabase(root, args[1], args[2], args.slice(3), context);
     env.XDG_CACHE_HOME = directory;
     return {
       name: "clangd",
@@ -136,34 +125,21 @@ export async function configureBackend(language, args, root, context) {
              "--log=error", "-j=2", `--compile-commands-dir=${directory}`],
       env,
       entry,
-      coverage: inferred ? "inferred-commands" : "compilation-database",
+      coverage: "compilation-database",
       skipped,
     };
   }
 
   if (language === "pipelang") {
-    const automatic = args.length === 2 || args[2] === "auto";
-    if (automatic && args.length > 3 && !(args.length === 5 && args[3] === "--sdk"))
-      throw new Error("PipeLang auto accepts only an optional --sdk directory");
-    if (!automatic && (args.length < 4 || args.length > 19))
+    if (args.length < 4 || args.length > 19)
       throw new Error("PipeLang takes a server, compiler, entry and 1–16 source roots");
 
     await requireFile(args[0], "PipeLang language-server module");
     await requireFile(args[1], "pipelang-modelc executable", true);
-    let entry;
-    let sourceRoots;
-    if (automatic) {
-      ({ entry, sourceRoots } = await pipeProject(root, context.resources));
-    } else {
-      entry = await requireWorkspacePath(root, args[2], false);
-      sourceRoots = await Promise.all(args.slice(3).map(path => requireWorkspacePath(root, path, true)));
-    }
+    const entry = await requireWorkspacePath(root, args[2], false);
+    const sourceRoots = await Promise.all(args.slice(3).map((path) => requireWorkspacePath(root, path, true)));
     if (!sourceFile(language, entry) || !sourceRoots.some((sourceRoot) => within(sourceRoot, entry)))
       throw new Error("The PipeLang entry must be a .pipe file in one of the configured source roots");
-
-    const compilerRoots = [...sourceRoots];
-    if (automatic && args[3] === "--sdk")
-      compilerRoots.push(await sdkDirectory(args[4], "sdk/libraries"));
 
     env.PATH = dirname(args[1]);
     return {
@@ -176,11 +152,11 @@ export async function configureBackend(language, args, root, context) {
       options: {
         executablePath: args[1],
         entryUri: pathToFileURL(entry).href,
-        sourceRoots: compilerRoots,
+        sourceRoots: context.compilerRoots ?? sourceRoots,
         timeoutMs: 12_000,
         maxOutputBytes: 4 * 1024 * 1024,
       },
-      coverage: automatic ? "discovered-import-closure" : "explicit-import-closure",
+      coverage: "explicit-import-closure",
     };
   }
 

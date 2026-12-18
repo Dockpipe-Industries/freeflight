@@ -1912,3 +1912,13 @@ navigation after matching the system compiler symlink. The older installed
 PipeLang compiler rejected the real fixture. Rebuilt the pinned compiler in
 an isolated generated directory and verified cross-file navigation with its
 libraries. See [acceptance evidence](acceptance.md#automatic-c-and-pipelang-discovery-2026-12-18).
+
+## 2026-12-18 — Compile project discovery from PipeLang
+
+Replaced the new Node discovery modules with a compiled PipeLang policy for
+entry selection, source grouping, database precedence and command construction.
+The C++ host enumerates authorized paths, handles limits and temporary files,
+and passes compiler inputs to the existing LSP adapter. Restored the original
+Python suites and added PipeLang assertions under CTest. The machine-wide
+C++ discovery setting preserves legacy database-only behavior for plain auto.
+See [native discovery evidence](acceptance.md#native-discovery-revision-2026-12-18).

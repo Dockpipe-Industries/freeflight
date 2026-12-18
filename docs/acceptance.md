@@ -1090,3 +1090,13 @@ delays are separate from the test suite.
   and 30. Both returned workspace symbols. Line numbers here are one-based.
 - [ ] Windows and macOS validation pending. Inferred commands do not establish
   build parity or a successful build of the analyzed application.
+
+### Native discovery revision (2026-12-18)
+
+The results above describe the initial adapter implementation. After moving
+discovery policy to PipeLang, the Linux native build passed all four CTest
+suites, including the generated policy tests. The unchanged LSP suite passed
+11 tests with 4 optional cases skipped. A separate release build combining
+the activation change passed 4/4. An MCP probe against checkout 67f5c10
+reproduced the exact C++ and PipeLang definition and reference ranges above.
+The compiler and runtime headers came from the pinned 12c54d33 SDK.

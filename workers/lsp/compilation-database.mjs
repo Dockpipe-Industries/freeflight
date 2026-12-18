@@ -1,10 +1,8 @@
 import { checkoutPaths, containerPaths, mount, translate } from "./compile-paths.mjs";
-import { lstat, realpath, stat } from "node:fs/promises";
+import { lstat, opendir, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { readBoundedBytes } from "./documents.mjs";
 import { within } from "./locations.mjs";
-import { projectDirectories } from "./project-discovery.mjs";
-import { inferCommands, matchHostCompiler } from "./inferred-commands.mjs";
 
 const maximumBytes = 32 * 1024 * 1024;
 const filename = "compile_commands.json";
@@ -65,17 +63,34 @@ async function databaseForRoot(root, fallback, associations, repository) {
 }
 
 /** Walk bounded project metadata without following directory links or indexing another repository. */
-async function discover(root, cache, budget, sources) {
+async function discover(root, cache, budget) {
   const candidates = new Set();
-  for await (const { directory, files } of projectDirectories(root, budget, cache)) {
+  const pending = [root];
+  while (pending.length) {
+    const directory = pending.pop();
+    const children = await opendir(directory).catch(() => {
+      throw new Error("Cannot scan project directories. Check permissions or configure a database explicitly.");
+    });
+    const subdirectories = [];
     let database;
-    for (const file of files) {
-      if (file.name === filename)
-        database = join(directory, filename);
-      if (sources && sources.length <= budget.files && file.isFile() &&
-          /\.(?:c|cc|cpp|cxx|ixx|cppm|mm?)$/i.test(file.name))
-        sources.push(join(directory, file.name));
+    let boundary = false;
+    for await (const child of children) {
+      if (--budget.entries < 0)
+        throw new Error("Compilation database discovery entry limit exceeded. Configure a build explicitly.");
+      if (child.name === ".git") {
+        boundary = directory !== root;
+        continue;
+      }
+      const path = join(directory, child.name);
+      if (child.name === filename)
+        database = path;
+      else if (child.isDirectory() && path !== cache)
+        subdirectories.push(path);
     }
+    if (boundary)
+      continue;
+    for (const child of subdirectories)
+      pending.push(child);
     if (!database)
       continue;
     const path = await canonicalPath(database);
@@ -202,18 +217,17 @@ async function workspaceCommands(root, records, context, mappings) {
 }
 
 /** Combine disjoint projects, rejecting overlapping build variants and foreign sources. */
-export async function selectCommands(root, fallback, associations, context, cache, sdk) {
+export async function selectCommands(root, fallback, associations, context, cache) {
   if (fallback !== "auto" && !isAbsolute(fallback))
     throw new Error("Configure an absolute compilation database path or auto");
 
   const { repository, checkout } = context;
   const selection = await databaseForRoot(root, fallback, associations, repository);
-  const budget = { entries: context.resources.maxDirectoryEntries, files: context.resources.maxFiles };
-  const units = [];
+  const budget = { entries: context.resources.maxDirectoryEntries };
   let { database, mappings } = selection;
   let candidates = [];
   if (database === "auto") {
-    candidates = await discover(root, cache, budget, units);
+    candidates = await discover(root, cache, budget);
     if (!candidates.length && repository && checkout === root) {
       if (selection.inherited)
         ({ database, mappings } = selection.inherited);
@@ -226,12 +240,6 @@ export async function selectCommands(root, fallback, associations, context, cach
     if (!path)
       throw new Error("Configured compilation database missing. " + guidance);
     candidates = [path];
-  }
-
-  if (!candidates.length && units.length) {
-    if (units.length > budget.files)
-      throw new Error("Inferred compile commands exceed maxFiles. Open a smaller project.");
-    return inferCommands(root, units, sdk);
   }
 
   let remaining = maximumBytes;
@@ -252,11 +260,8 @@ export async function selectCommands(root, fallback, associations, context, cach
       selected.push(command);
     }
   }
-  if (selected.length) {
-    if (!mappings.length)
-      await matchHostCompiler(selected);
+  if (selected.length)
     return { selected, skipped: count - selected.length };
-  }
   if (!count)
     throw new Error("No compile commands found. " + guidance);
   throw new Error("No usable in-workspace sources. Check for stale checkout paths or container-only " +

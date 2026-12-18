@@ -1066,3 +1066,21 @@ delays are separate from the test suite.
   the other repository's metadata or changing the parent's Git environment.
 - [x] DockPipe core.build, core.test (3/3) and lint passed. All ten worktree
   tests passed with gopls and clangd. Native macOS and Windows reruns pending.
+
+## Automatic C++ and PipeLang discovery (2026-12-18)
+
+- [x] Linux DockPipe repo.check, lint, core.build and core.test (3/3) passed.
+  With clangd 20.1.8,
+  gopls 0.23.0, Go 1.26.10 and PipeLang modelc built from 12c54d33, all
+  11 worktree tests passed. Two new checkouts shared the same engine settings.
+  The SDK directory was denied as a workspace.
+- [x] DockPipe integration.lsp passed 15 tests including discovery limits,
+  repository boundaries, inferred commands, database reload, real C++ core
+  navigation, Pyright and PipeLang import resolution. The optional DockPipe,
+  PipeServe and nominal interface cases were skipped.
+- [x] Real registered checkout 67f5c10, without a database or checkout-specific
+  settings. C++ resolved a local constant at line 31 and references at 33, 37
+  and 42. PipeLang resolved a method across files at line 13 and calls at 20
+  and 30. Both returned workspace symbols. Line numbers here are one-based.
+- [ ] Windows and macOS validation pending. Inferred commands do not establish
+  build parity or a successful build of the analyzed application.

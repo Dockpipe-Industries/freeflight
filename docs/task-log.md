@@ -1894,3 +1894,14 @@ checkout identification use the same discovery inputs. Filter inherited
 repository-location variables for each fixture Git subprocess. Added failing
 then passing regressions for both review findings and documented the remaining
 budget limit in docs/workspaces.md. See docs/acceptance.md for Linux evidence.
+
+## 2026-12-18 — Automatic C++ and PipeLang project discovery
+
+Shared bounded checkout traversal between the language adapters. Preserved
+explicit project selection and existing build database precedence. Added
+inferred clangd commands, automatic PipeLang entry selection, and optional
+operator-owned SDK inputs. Reproduced a Linux GCC header mismatch and verified
+navigation after matching the system compiler symlink. The older installed
+PipeLang compiler rejected the real fixture. Rebuilt the pinned compiler in
+an isolated generated directory and verified cross-file navigation with its
+libraries. See [acceptance evidence](acceptance.md#automatic-c-and-pipelang-discovery-2026-12-18).

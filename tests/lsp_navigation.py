@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-from navigation_client import GENERATED, REPO, server
+from navigation_client import GENERATED, REPO, configured_server, server
 
 LSP_BUNDLE = os.environ.get("FREEFLIGHT_LSP_BUNDLE")
 PIPE_SERVER = os.environ.get("FREEFLIGHT_PIPELANG_SERVER")
@@ -226,10 +226,59 @@ process.stdin.on("data", (chunk) => {
                 self.assertEqual(result["items"], [{"name": symbol, "file": f"{symbol}/unit.cpp",
                                                     "line": 0, "character": 4}])
 
+    @unittest.skipUnless(CLANGD, "Requires clangd")
+    def test_cpp_inferred_commands_and_reload(self):
+        source = self.root / "project" / "app.cpp"
+        source.parent.mkdir()
+        include = self.root / "include"
+        include.mkdir()
+        (include / "fixture.hpp").write_text("inline int Target() { return 42; }\n")
+        source.write_text('#include <fixture.hpp>\nint Use() { return Target(); }\n')
+        cache = self.directory / "cache"
+        argv = command("cpp", CLANGD, "auto", cache)
+        with server(self.directory, [self.root], [self.root], argv, "cpp") as client:
+            capability(client, self.root, "cpp", "inferred-commands")
+            status = client.ok("engine.capabilities", root=str(self.root), language="cpp")
+            self.assertTrue(status["degradedFidelity"])
+            use = position(self.root, "project/app.cpp", 1, 19)
+            self.assertEqual(query(client, self.root, "cpp", "definition", **use),
+                             locations("include/fixture.hpp:1"))
+            self.assertFalse((self.root / "compile_commands.json").exists())
+            self.write_cpp_database(self.root / "build", source)
+            client.ok("workspace.open", root=str(self.root), reload=True)
+            capability(client, self.root, "cpp", "compilation-database")
+
+    def test_discovery_boundaries(self):
+        nested = self.root / "nested"
+        nested.mkdir()
+        (nested / ".git").mkdir()
+        executable = Path(sys.executable).resolve()
+        for language, suffix, message in [("cpp", "cpp", "No compile commands"),
+                                          ("pipelang", "pipe", "No PipeLang source")]:
+            with self.subTest(language=language):
+                (nested / ("Hidden." + suffix)).touch()
+                if os.name != "nt":
+                    outside = self.directory / ("outside." + suffix)
+                    outside.touch()
+                    (self.root / outside.name).symlink_to(outside)
+                if language == "cpp":
+                    argv = command(language, executable, "auto", self.directory / "cache")
+                else:
+                    argv = command(language, executable, executable)
+                engines = {language: argv}
+                with configured_server(self.directory, [self.root], [self.root], engines) as client:
+                    result = client.tool("engine.capabilities", root=str(self.root), language=language)
+                    self.assertIn(message, result["structuredContent"]["error"]["message"])
+                limits = {"maxDirectoryEntries": 1}
+                with configured_server(self.directory, [self.root], [self.root], engines,
+                                       resources=limits) as client:
+                    result = client.tool("engine.capabilities", root=str(self.root), language=language)
+                    self.assertIn("entry limit", result["structuredContent"]["error"]["message"])
+
     def test_cpp_missing_foreign_and_ambiguous_builds(self):
+        self.assert_cpp_failure("CMAKE_EXPORT_COMPILE_COMMANDS")
         source = self.root / "main.cpp"
         source.write_text("int main() {}\n", encoding="utf-8")
-        self.assert_cpp_failure("CMAKE_EXPORT_COMPILE_COMMANDS")
         self.assert_cpp_failure("Configured compilation database missing", self.directory / "absent.json")
         container = self.directory / "unmounted"
         self.write_cpp_database(self.root / "build", source, container)
@@ -347,6 +396,32 @@ process.stdin.on("data", (chunk) => {
             self.assertIn("lsp_invalid_query", json.dumps(denied))
             self.assertEqual(query(client, self.root, language, "references", **declaration), references)
         self.assertFalse((self.root / ".cache").exists())
+
+    @unittest.skipUnless(PIPE_SERVER and PIPE_COMPILER, "Set both PipeLang tool paths")
+    def test_pipelang_discovered_project(self):
+        project = self.root / "workflow" / "assets"
+        sources = project / "src"
+        sources.mkdir(parents=True)
+        (project / "CMakeLists.txt").write_text(
+            'message(FATAL_ERROR "Discovery must never execute this file")\n'
+            'add_custom_target(example COMMAND tool --project-entry Checks.pipe)\n')
+        (sources / "Api.pipe").write_text(
+            "module Example.Api;\npublic model Class Value {\n"
+            "    public int Read() { return 3; }\n}\n")
+        entry = sources / "Checks.pipe"
+        entry.write_text("module Example.App;\nimport Example.Api;\npublic model Class Checks {\n"
+                         "    public int Run() { var value = new Value(); return value.Read(); }\n}\n")
+        argv = command("pipelang", PIPE_SERVER, PIPE_COMPILER)
+        with server(self.directory, [self.root], [self.root], argv, "pipelang") as client:
+            capability(client, self.root, "pipelang", "discovered-import-closure")
+            symbols = query(client, self.root, "pipelang", "workspaceSymbols", query="Run",
+                            exact=True, format="citations")
+            self.assertEqual(symbols, locations({"name": "Run", "location": "workflow/assets/src/Checks.pipe:4"}))
+            call = position(self.root, entry, 3, entry.read_text().splitlines()[3].index("Read"))
+            self.assertEqual(query(client, self.root, "pipelang", "definition", **call),
+                             locations("workflow/assets/src/Api.pipe:3"))
+            self.assertEqual(query(client, self.root, "pipelang", "references", **call),
+                             locations("workflow/assets/src/Checks.pipe:4"))
 
     @unittest.skipUnless(PIPE_SERVER and PIPE_COMPILER, "Set both PipeLang tool paths")
     def test_pipelang_import_closure(self):

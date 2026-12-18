@@ -107,8 +107,12 @@ disabled. C++ consumes a startup-pinned compilation database or, with explicit
 `auto` opt-in, build metadata discovered inside the trusted workspace. Only
 startup configuration can associate an external build directory with a root.
 These settings grant no additional workspace access. FreeFlight does not
-execute compiler commands. clangd config discovery and query-driver probing
-are disabled. PipeLang uses configured absolute tool paths and explicit source
-roots contained in the selected workspace. These are normal local-process
+execute compiler commands. When metadata is absent, auto mode can infer
+commands for sources in the checkout. clangd config discovery and query-driver
+probing are disabled. PipeLang uses configured absolute tool paths and explicit
+or discovered project sources inside the selected workspace. Optional startup
+`--sdk` paths allow analysis of installed PipeLang libraries and headers as
+dependencies. Project files and MCP requests cannot supply SDK locations or
+grant access to them as workspaces. These are normal local-process
 boundaries. The servers can read dependencies and build metadata under the
 operator's permissions. Returned paths are canonicalized to the selected root.

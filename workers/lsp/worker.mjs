@@ -109,6 +109,10 @@ class Workspace {
       throw failure("lsp_backend_unavailable", error.message);
     }
     const analysis = { ...capabilities, root: this.#root, backend: name, coverage };
+    if (coverage === "inferred-commands") {
+      analysis.degradedFidelity = true;
+      analysis.loadWarnings = ["No compilation database found. Using inferred commands without build-specific flags or generated headers."];
+    }
     if (this.#backend.skipped)
       analysis.loadWarnings = [`Skipped ${this.#backend.skipped} stale or foreign commands. Check source paths and mounts.`];
     return analysis;

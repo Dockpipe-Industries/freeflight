@@ -9,8 +9,8 @@ same bounded stdio transport used by Go. The backends own language semantics.
 ## Startup configuration
 
 Use Node 22 or later. Configure each backend with absolute paths. Every project
-root must have an explicit startup `trustedRoots` entry or be a descendant of
-one. The following is an `engines` map fragment for an operator-owned FreeFlight
+root must be trusted through a startup `trustedRoots` entry, a descendant
+of one, or a verified Git worktree of a trusted repository. The following is an `engines` map fragment for an operator-owned FreeFlight
 configuration. An explicit map replaces the bundled map, so include the
 entries for any other engines used by that server.
 
@@ -27,8 +27,10 @@ entries for any other engines used by that server.
     "/freeflight/workers/lsp/worker.mjs",
     "cpp",
     "/runtime/clangd/bin/clangd",
-    "/build/workspace/compile_commands.json",
-    "/cache/freeflight/clangd"
+    "auto",
+    "/cache/freeflight/clangd",
+    "--sdk",
+    "/opt/pipelang"
   ],
   "pipelang": [
     "/runtime/bin/node",
@@ -36,9 +38,9 @@ entries for any other engines used by that server.
     "pipelang",
     "/runtime/pipelang/language-server.js",
     "/runtime/pipelang/bin/pipelang-modelc",
-    "/workspace/workflow/src/Entry.pipe",
-    "/workspace/workflow/src",
-    "/workspace/sdk/src"
+    "auto",
+    "--sdk",
+    "/opt/pipelang"
   ]
 }
 ```
@@ -52,12 +54,46 @@ Keep the LSP worker directory intact when updating an existing installation.
 | Engine | Coverage and prerequisites |
 | --- | --- |
 | Python | Pyright's tracked source workspace and static imports. Use the published Node language-server module with its package and built-in typeshed intact. The adapter supplies no usable interpreter and isolates executable search. Dynamic imports and interpreter-dependent dependencies have limited coverage. [Pyright import resolution](https://github.com/microsoft/pyright/blob/main/docs/import-resolution.md) |
-| C++ | clangd's index for a pinned or explicitly auto-discovered compilation database. Supply all generated headers, compile options, and system include paths needed by the selected toolchain. The worker copies in-root compile units into the configured writable cache. It disables clangd config discovery and compiler probing. [clangd compile commands](https://clangd.llvm.org/design/compile-commands) |
-| PipeLang | Ordinary-model semantics for the listed `.pipe` source roots and the entry's import closure. Configure the owning compiler's headless editor server and a compatible installed `pipelang-modelc`. Select one entry file and up to sixteen source roots, all within the authorized workspace. [PipeLang assessment](../../docs/go-navigation.md#what-pipelang-already-exposes) |
+| C++ | clangd's index from build metadata or inferred translation units. Supply all generated headers, compile options, and system include paths needed by the selected toolchain. The worker copies in-root compile units into the configured writable cache. It disables clangd config discovery and compiler probing. [clangd compile commands](https://clangd.llvm.org/design/compile-commands) |
+| PipeLang | Ordinary-model semantics for the listed `.pipe` source roots and the entry's import closure. Configure the owning compiler's headless editor server and a compatible installed `pipelang-modelc`. The worker discovers an entry and up to sixteen project source roots within the selected workspace. [PipeLang assessment](../../docs/go-navigation.md#what-pipelang-already-exposes) |
+
+## Automatic project discovery
+
+Use the same startup commands for all projects. No repository files or worktree
+paths are required in the configuration. Keep the existing trust boundary and
+call `workspace.open` with the checkout or project directory. Discovery runs on
+engine open. Reopen with `reload: true` after changing the project layout.
+
+The optional `--sdk` pair points at a provisioned PipeLang toolchain tree.
+Omit both arguments for projects that do not need these dependencies. The
+compiler can read `sdk/libraries` under that tree. Inferred C++ commands add
+`sdk/pipeview/model/native/include` and `modules/json/include` there. Use
+matching compiler and library versions. The SDK is an analysis dependency.
+Its path does not become an authorized workspace or a navigation destination.
+
+PipeLang defaults to automatic selection when given just the editor server and
+compiler. It scans regular `.pipe` files, groups them beneath conventional
+`src` directories or their containing directories, and removes overlapping
+roots. A literal `--project-entry` in a sibling CMakeLists.txt can select an
+existing file beneath `src`. FreeFlight never executes CMake. Otherwise it
+prefers Entry.pipe, Main.pipe, then Startup.pipe and finally the first sorted
+source. The compiler resolves imports. Analysis covers one entry closure.
+For independent applications in a monorepo, open the application directory
+to narrow the search. Existing explicit entry and source-root arguments still
+select just those paths and must all be inside the workspace.
+
+C++ first uses local or verified inherited build metadata. When no database
+exists, `auto` indexes local translation units with C17 or C++20, adding the
+checkout, include and src directories. Capabilities report `inferred-commands`
+and `degradedFidelity`. Build-specific flags, generated files and external
+dependencies can be missing. Invalid or ambiguous databases still produce
+errors. On Linux the worker can match native /usr/bin/c++ commands to a
+versioned GCC installation using the driver symlink and header files, without
+executing a compiler. Explicit toolchain flags take precedence.
 
 ## Selecting a compilation database for each C++ workspace
 
-The absolute database path above pins one file for all roots. To discover local
+An absolute database path instead of `auto` pins one file for all roots. To discover local
 builds across trusted worktrees, set that argument to `"auto"` once. For an
 external build, append the exact workspace root and build directory after the
 cache. This example discovers local builds except for one named checkout.

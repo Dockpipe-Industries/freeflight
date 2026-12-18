@@ -1,5 +1,11 @@
 # Release acceptance checklist
 
+## Site container dependencies (2026-12-18)
+
+- [x] Linux Docker build through the pinned nginx image's complete apk layer
+  passed without cache using BusyBox, busybox-binsh and ssl_client 1.37.0-r35.
+  This check excludes Qt compilation, image audit and deployment.
+
 ## Resource/scaling correction — development candidate (2026-10-20)
 
 The published configure-once preview's 2 MiB C# file cap prevents full loading of

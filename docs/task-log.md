@@ -1,5 +1,12 @@
 # Execution log
 
+## 2026-12-18 — Restore site image builds
+
+Both site environments failed during apk package selection. The pinned image
+contained BusyBox r31 and the signed Alpine 3.24 index offered r35. Updated
+all three coupled r32 pins together. The base digest and other pins are unchanged.
+See [the layer check](acceptance.md#site-container-dependencies-2026-12-18).
+
 ## 2026-10-19
 
 - Created isolated workspace; active DockPipe, Nucleon and Biztraak worktrees untouched.

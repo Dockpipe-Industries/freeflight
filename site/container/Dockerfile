@@ -5,8 +5,8 @@ FROM ${FREEFLIGHT_SITE_BASE_IMAGE}
 USER 0:0
 RUN apk add --no-cache \
     brotli-libs=1.2.1-r0 \
-    busybox=1.37.0-r32 \
-    busybox-binsh=1.37.0-r32 \
+    busybox=1.37.0-r35 \
+    busybox-binsh=1.37.0-r35 \
     curl=8.23.0-r0 \
     libcrypto3=3.5.10-r0 \
     libcurl=8.23.0-r0 \
@@ -16,7 +16,7 @@ RUN apk add --no-cache \
     libxslt=1.1.43-r4 \
     musl=1.2.6-r3 \
     musl-utils=1.2.6-r3 \
-    ssl_client=1.37.0-r32 \
+    ssl_client=1.37.0-r35 \
     zlib=1.4-r0
 COPY site/container/nginx.conf /etc/nginx/nginx.conf
 COPY bin/.local/site/ /usr/share/nginx/html/

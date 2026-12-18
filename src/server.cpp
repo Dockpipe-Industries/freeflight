@@ -1,4 +1,5 @@
 #include "freeflight/server.hpp"
+#include "freeflight/discovery.hpp"
 #include "freeflight/path.hpp"
 #include <algorithm>
 #include <fstream>
@@ -370,12 +371,6 @@ Server::Engine &Server::engine(const fs::path &root, const std::string &language
     if (language == "csharp" && trusts(root) &&
         std::find(argv.begin(), argv.end(), "--trusted-msbuild") == argv.end())
         argv.push_back("--trusted-msbuild");
-    auto process = std::make_unique<Process>(argv);
-    auto response = process->request(
-        {{"id", ++sequence_}, {"method", "capabilities"}, {"params", Json::object()}}, stop);
-    if (response.contains("error"))
-        throw EngineError(response["error"]);
-    auto capabilities = response.at("result");
     Json openParams = {{"root", pathToUtf8(root)}, {"resources", resources_}};
     if (language == "cpp") {
         // Only the core can attest checkout identity. A checkout inside the startup
@@ -397,15 +392,24 @@ Server::Engine &Server::engine(const fs::path &root, const std::string &language
         if (!selected.empty())
             openParams["project"] = selected;
     }
+    ProjectInputs inputs;
+    inputs.prepare(language, argv, openParams, stop);
+    auto process = std::make_unique<Process>(argv);
+    auto response = process->request(
+        {{"id", ++sequence_}, {"method", "capabilities"}, {"params", Json::object()}}, stop);
+    if (response.contains("error"))
+        throw EngineError(response["error"]);
+    auto capabilities = response.at("result");
     auto opened =
         process->request({{"id", ++sequence_}, {"method", "open"}, {"params", openParams}}, stop);
     if (opened.contains("error"))
         throw EngineError(opened["error"]);
     capabilities["analysis"] = opened.at("result");
+    inputs.describe(capabilities["analysis"]);
     for (const auto *field :
          {"mode", "fidelity", "selectedProject", "loadWarnings", "degradedFidelity", "limitations"})
-        if (opened.at("result").contains(field))
-            capabilities[field] = opened.at("result").at(field);
+        if (capabilities.at("analysis").contains(field))
+            capabilities[field] = capabilities.at("analysis").at(field);
     return engines_.emplace(key, Engine{std::move(process), capabilities, root}).first->second;
 }
 

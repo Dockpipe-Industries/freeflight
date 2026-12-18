@@ -1,5 +1,12 @@
 # Execution log
 
+## 2026-12-18 — Restore site image builds
+
+Both site environments failed during apk package selection. The pinned image
+contained BusyBox r31 and the signed Alpine 3.24 index offered r35. Updated
+all three coupled r32 pins together. The base digest and other pins are unchanged.
+See [the layer check](acceptance.md#site-container-dependencies-2026-12-18).
+
 ## 2026-10-19
 
 - Created isolated workspace; active DockPipe, Nucleon and Biztraak worktrees untouched.
@@ -1894,3 +1901,32 @@ checkout identification use the same discovery inputs. Filter inherited
 repository-location variables for each fixture Git subprocess. Added failing
 then passing regressions for both review findings and documented the remaining
 budget limit in docs/workspaces.md. See docs/acceptance.md for Linux evidence.
+
+## 2026-12-18 — Automatic C++ and PipeLang project discovery
+
+Shared bounded checkout traversal between the language adapters. Preserved
+explicit project selection and existing build database precedence. Added
+inferred clangd commands, automatic PipeLang entry selection, and optional
+operator-owned SDK inputs. Reproduced a Linux GCC header mismatch and verified
+navigation after matching the system compiler symlink. The older installed
+PipeLang compiler rejected the real fixture. Rebuilt the pinned compiler in
+an isolated generated directory and verified cross-file navigation with its
+libraries. See [acceptance evidence](acceptance.md#automatic-c-and-pipelang-discovery-2026-12-18).
+
+## 2026-12-18 — Compile project discovery from PipeLang
+
+Replaced the new Node discovery modules with a compiled PipeLang policy for
+entry selection, source grouping, database precedence and command construction.
+The C++ host enumerates authorized paths, handles limits and temporary files,
+and passes compiler inputs to the existing LSP adapter. Restored the original
+Python suites and added PipeLang assertions under CTest. The machine-wide
+C++ discovery setting preserves legacy database-only behavior for plain auto.
+See [native discovery evidence](acceptance.md#native-discovery-revision-2026-12-18).
+
+## 2026-12-18 — Keep SDK resolution in the native compiler
+
+Restored the LSP adapter from dev. The native editor compiler resolves missing
+imports from the pinned libraries without accepting SDK paths or exposing
+library locations as project results. The policy build helper now reads and
+writes fixed names in each target's build directory, removing the command-line
+file paths flagged by CodeQL. See [validation](acceptance.md#unchanged-lsp-adapter-2026-12-18).

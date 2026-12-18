@@ -1,0 +1,35 @@
+/// <summary>Verify discovery policy without invoking project code or language servers.</summary>
+public Class DiscoveryTests {
+    private ProjectRules rules = new ProjectRules();
+
+    /// <summary>Check the source layout, entry precedence, and database fallback rules.</summary>
+    public string Run() {
+        if (rules.SourceRoot("workflows/check/assets/src/fixtures") != "workflows/check/assets/src")
+            return "nested source root";
+        if (rules.SourceRoot("src/sub") != "src" || rules.SourceRoot("other") != "other")
+            return "conventional and loose sources";
+        string hint = "--project-entry Checks.pipe --entry Example.Run";
+        if (rules.EntryPriority("Checks.pipe", "Checks.pipe", hint) != 0)
+            return "literal entry";
+        if (rules.EntryPriority("Checks.pipe", "Checks.pipe", "--project-entry ../Checks.pipe") != 4)
+            return "foreign hint";
+        if (rules.EntryPriority("Entry.pipe", "Entry.pipe", hint) != 1)
+            return "entry precedence";
+        List<string> flags = rules.Arguments(".cpp", "test.cpp", "/project", "/gcc", "/sdk", "/json");
+        if (flags.Count != 10 || flags.At(1) != "-std=c++20" || flags.At(2) != "--gcc-install-dir=/gcc" ||
+            flags.At(6) != "-I/sdk" || flags.At(9) != "test.cpp")
+            return "inferred command";
+        List<string> roots = List<string>.Empty();
+        roots.Add("/src");
+        if (rules.NeedsRoot(roots, "/src/sub") || !rules.NeedsRoot(roots, "/src2"))
+            return "source root boundaries";
+        if (rules.Driver(".hpp") != "" || rules.Driver(".cpp") != "clang++" || rules.Driver(".c") != "clang")
+            return "translation unit classification";
+        if (rules.Infer(true, false, false, 1) || rules.Infer(false, true, false, 1) ||
+            rules.Infer(false, false, true, 1) || rules.Infer(false, false, false, 0))
+            return "existing databases and empty projects";
+        if (!rules.Infer(false, false, false, 1))
+            return "unconfigured checkout";
+        return "";
+    }
+}

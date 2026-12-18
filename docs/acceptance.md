@@ -1,5 +1,11 @@
 # Release acceptance checklist
 
+## Site container dependencies (2026-12-18)
+
+- [x] Linux Docker build through the pinned nginx image's complete apk layer
+  passed without cache using BusyBox, busybox-binsh and ssl_client 1.37.0-r35.
+  This check excludes Qt compilation, image audit and deployment.
+
 ## Resource/scaling correction — development candidate (2026-10-20)
 
 The published configure-once preview's 2 MiB C# file cap prevents full loading of
@@ -1066,3 +1072,39 @@ delays are separate from the test suite.
   the other repository's metadata or changing the parent's Git environment.
 - [x] DockPipe core.build, core.test (3/3) and lint passed. All ten worktree
   tests passed with gopls and clangd. Native macOS and Windows reruns pending.
+
+## Automatic C++ and PipeLang discovery (2026-12-18)
+
+- [x] Linux DockPipe repo.check, lint, core.build and core.test (3/3) passed.
+  With clangd 20.1.8,
+  gopls 0.23.0, Go 1.26.10 and PipeLang modelc built from 12c54d33, all
+  11 worktree tests passed. Two new checkouts shared the same engine settings.
+  The SDK directory was denied as a workspace.
+- [x] DockPipe integration.lsp passed 15 tests including discovery limits,
+  repository boundaries, inferred commands, database reload, real C++ core
+  navigation, Pyright and PipeLang import resolution. The optional DockPipe,
+  PipeServe and nominal interface cases were skipped.
+- [x] Real registered checkout 67f5c10, without a database or checkout-specific
+  settings. C++ resolved a local constant at line 31 and references at 33, 37
+  and 42. PipeLang resolved a method across files at line 13 and calls at 20
+  and 30. Both returned workspace symbols. Line numbers here are one-based.
+- [ ] Windows and macOS validation pending. Inferred commands do not establish
+  build parity or a successful build of the analyzed application.
+
+### Native discovery revision (2026-12-18)
+
+The results above describe the initial adapter implementation. After moving
+discovery policy to PipeLang, the Linux native build passed all four CTest
+suites, including the generated policy tests. The unchanged LSP suite passed
+11 tests with 4 optional cases skipped. A separate release build combining
+the activation change passed 4/4. An MCP probe against checkout 67f5c10
+reproduced the exact C++ and PipeLang definition and reference ranges above.
+The compiler and runtime headers came from the pinned 12c54d33 SDK.
+
+### Unchanged LSP adapter (2026-12-18)
+
+On Linux, the combined release build passed all four native suites and the
+separate activation test. With the adapter restored from dev and only the
+bundled editor compiler supplying PipeLang libraries, the same registered
+worktree returned both definitions and all five reference locations above.
+No additional workspace root or project settings were supplied.

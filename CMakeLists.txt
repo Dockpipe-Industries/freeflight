@@ -42,6 +42,12 @@ set(CPACK_GENERATOR TGZ)
 include(CPack)
 
 if(BUILD_TESTING)
+  add_executable(freeflight_activation_tests tests/activation.cpp src/process.cpp)
+  target_include_directories(freeflight_activation_tests PRIVATE include)
+  target_link_libraries(freeflight_activation_tests PRIVATE nlohmann_json::nlohmann_json Threads::Threads)
+  add_test(NAME activation COMMAND freeflight_activation_tests $<TARGET_FILE:freeflight>)
+  set_tests_properties(activation PROPERTIES TIMEOUT 30)
+
   add_executable(freeflight_process_tests tests/process.cpp src/process.cpp)
   target_include_directories(freeflight_process_tests PRIVATE include)
   target_link_libraries(freeflight_process_tests PRIVATE nlohmann_json::nlohmann_json Threads::Threads)

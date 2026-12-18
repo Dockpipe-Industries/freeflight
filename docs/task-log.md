@@ -1,5 +1,12 @@
 # Execution log
 
+## 2026-12-18 — Restore site image builds
+
+Both site environments failed during apk package selection. The pinned image
+contained BusyBox r31 and the signed Alpine 3.24 index offered r35. Updated
+all three coupled r32 pins together. The base digest and other pins are unchanged.
+See [the layer check](acceptance.md#site-container-dependencies-2026-12-18).
+
 ## 2026-10-19
 
 - Created isolated workspace; active DockPipe, Nucleon and Biztraak worktrees untouched.
@@ -1894,3 +1901,15 @@ checkout identification use the same discovery inputs. Filter inherited
 repository-location variables for each fixture Git subprocess. Added failing
 then passing regressions for both review findings and documented the remaining
 budget limit in docs/workspaces.md. See docs/acceptance.md for Linux evidence.
+
+## 2026-12-18 — Linked checkout activation
+
+Reproduced the discrepancy between discovery and capabilities on a single
+stdio server. Corrected MCP tool descriptions and shared workspace.open's
+registration lookup with inactive-root diagnostics. A match only changes
+the error guidance. Explicit open still owns activation, and active requests
+still check live membership. See [acceptance evidence](acceptance.md#linked-checkout-activation-2026-12-18).
+
+Moved the activation regression from Python to a native MCP client test.
+The new test exercises the built server in a separate process with a bounded
+CTest timeout. Existing real Git coverage remains unchanged.

@@ -1894,3 +1894,11 @@ checkout identification use the same discovery inputs. Filter inherited
 repository-location variables for each fixture Git subprocess. Added failing
 then passing regressions for both review findings and documented the remaining
 budget limit in docs/workspaces.md. See docs/acceptance.md for Linux evidence.
+
+## 2026-12-18 — Linked checkout activation
+
+Reproduced the discrepancy between discovery and capabilities on a single
+stdio server. Corrected MCP tool descriptions and shared workspace.open's
+registration lookup with inactive-root diagnostics. A match only changes
+the error guidance. Explicit open still owns activation, and active requests
+still check live membership. See [acceptance evidence](acceptance.md#linked-checkout-activation-2026-12-18).

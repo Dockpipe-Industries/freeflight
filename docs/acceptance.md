@@ -1066,3 +1066,16 @@ delays are separate from the test suite.
   the other repository's metadata or changing the parent's Git environment.
 - [x] DockPipe core.build, core.test (3/3) and lint passed. All ten worktree
   tests passed with gopls and clangd. Native macOS and Windows reruns pending.
+
+## Linked checkout activation (2026-12-18)
+
+- [x] Linux stdio reproduction on the original build with an external checkout
+  added after the first workspace.list response. Repeated discovery listed it,
+  but C++ and PipeLang capabilities rejected it until workspace.open. Restarting
+  with the same configuration reproduced both rejections.
+- [x] DockPipe repo.check, core.build, core.test (3/3) and lint passed on Linux.
+  All 11 tests in tests/worktrees.py passed with clangd 20.1.8, gopls 0.23.0
+  and Go 1.26.10. System Go 1.22.12 could not load the Go 1.23 fixture.
+  Coverage includes inactive checkouts created before and after startup,
+  explicit activation, removed registrations and unrelated repositories.
+- [ ] Windows and macOS validation pending.

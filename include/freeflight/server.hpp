@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <stop_token>
@@ -56,7 +57,10 @@ class Server {
     std::map<std::string, Engine> engines_;
     /// Resolve an absolute path without granting access. Callers must check containment.
     std::filesystem::path resolve(const std::string &path) const;
-    std::filesystem::path authorize(const std::string &path) const;
+    void requireAuthorized(const std::filesystem::path &canonicalPath) const;
+    /// Return the owning registration for an external project or throw if outside policy.
+    std::optional<Worktree> registrationFor(const std::filesystem::path &root,
+                                            std::stop_token stop) const;
     void close(const std::filesystem::path &root);
     Engine &engine(const std::filesystem::path &root, const std::string &language,
                    std::stop_token stop);

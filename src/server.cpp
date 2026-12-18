@@ -84,7 +84,8 @@ Server::Server(const Json &configuration) {
     if (!trusted.empty() && trustedCsharp_)
         throw std::runtime_error("Use per-root trustedRoots or legacy global C# trust, not both");
     for (const auto &entry : trusted) {
-        const auto root = authorize(entry.get<std::string>());
+        const auto root = resolve(entry.get<std::string>());
+        requireAuthorized(root);
         if (!fs::is_directory(root))
             throw std::runtime_error("Each trustedRoots entry must be a directory within roots");
         trustedRoots_.push_back(root);
@@ -177,17 +178,34 @@ fs::path Server::resolve(const std::string &value) const {
     return path;
 }
 
-fs::path Server::authorize(const std::string &value) const {
-    const auto path = resolve(value);
+void Server::requireAuthorized(const fs::path &path) const {
     for (const auto &root : roots_) {
         if (within(root, path))
-            return path;
+            return;
     }
     for (const auto &[checkout, link] : linked_) {
         if (within(checkout, path))
-            return path;
+            return;
     }
     throw std::runtime_error("Path is outside startup-authorized workspace roots");
+}
+
+std::optional<Worktree> Server::registrationFor(const fs::path &root, std::stop_token stop) const {
+    for (const auto &allowed : roots_) {
+        if (within(allowed, root))
+            return std::nullopt;
+    }
+
+    // A project can sit inside nested checkouts. Track the innermost registration.
+    std::optional<Worktree> link;
+    for (const auto &[checkout, candidate] : discoverLinks(stop)) {
+        if (within(checkout, root) && (!link || within(link->checkout, checkout)))
+            link = candidate;
+    }
+    if (!link)
+        throw std::runtime_error("Path is outside startup-authorized workspace roots. "
+                                 "Check workspace.discover and Git worktree registration.");
+    return link;
 }
 
 void Server::close(const fs::path &root) {
@@ -304,7 +322,8 @@ Json Server::tools() const {
     return Json::array(
         {{{"name", "workspace.discover"},
           {"description",
-           "List active projects and registered linked worktrees available to open."},
+           "List active projects and registered linked worktrees. Discovery does not activate "
+           "checkouts. Use workspace.open first."},
           {"inputSchema", object},
           {"annotations", readOnly}},
          {{"name", "workspace.list"},
@@ -331,12 +350,16 @@ Json Server::tools() const {
           {"inputSchema", object},
           {"annotations", lifecycle}},
          {{"name", "engine.capabilities"},
-          {"description", "Open an authorized root and discover actual worker operations."},
+          {"description",
+           "Discover worker operations for an active workspace. For a new project or "
+           "linked worktree, call workspace.open first and use its returned root."},
           {"inputSchema", capability},
           {"annotations", readOnly}},
          {{"name", "semantic.query"},
-          {"description", "Invoke an operation reported by engine.capabilities. Rename returns a "
-                          "preview; no files are written."},
+          {"description",
+           "Use workspace.open for inactive roots, then invoke an operation reported by "
+           "engine.capabilities. Rename returns a "
+           "preview; no files are written."},
           {"inputSchema", query},
           {"annotations", readOnly}}});
 }
@@ -476,20 +499,7 @@ Json Server::call(const std::string &name, const Json &arguments, std::stop_toke
             return {{"root", pathToUtf8(root)}, {"active", false}};
         }
         const auto root = resolve(supplied);
-        std::optional<Worktree> link;
-        if (std::none_of(roots_.begin(), roots_.end(),
-                         [&](const auto &allowed) { return within(allowed, root); })) {
-            const auto links = discoverLinks(stop);
-            // Retain the actual registration for revocation, but grant access only to
-            // the selected project. Prefer the innermost registered checkout.
-            for (const auto &[checkout, candidateLink] : links) {
-                if (within(checkout, root) && (!link || within(link->checkout, checkout)))
-                    link = candidateLink;
-            }
-            if (!link)
-                throw std::runtime_error("Path is outside startup-authorized workspace roots. "
-                                         "Check workspace.discover and Git worktree registration.");
-        }
+        const auto link = registrationFor(root, stop);
         if (!fs::is_directory(root))
             throw std::runtime_error("Workspace root is not a directory");
         std::string candidate;
@@ -631,9 +641,13 @@ Json Server::call(const std::string &name, const Json &arguments, std::stop_toke
             !(name == "semantic.query" && (key == "operation" || key == "arguments")))
             throw std::runtime_error("Unknown argument: " + key);
     }
-    auto root = authorize(arguments.at("root").get<std::string>());
-    if (std::find(active_.begin(), active_.end(), root) == active_.end())
+    auto root = resolve(arguments.at("root").get<std::string>());
+    if (std::find(active_.begin(), active_.end(), root) == active_.end()) {
+        // Diagnose an eligible checkout without activating it or granting document access.
+        registrationFor(root, stop);
         throw std::runtime_error("Workspace is not active; invoke workspace.open first");
+    }
+    requireAuthorized(root);
     if (!fs::is_directory(root))
         throw std::runtime_error("Workspace root is not a directory");
     const auto language = arguments.at("language").get<std::string>();
@@ -649,7 +663,8 @@ Json Server::call(const std::string &name, const Json &arguments, std::stop_toke
         throw std::runtime_error("Resource limits are owned by operator startup configuration");
     if (params.contains("file")) {
         const auto file = pathFromUtf8(params["file"].get<std::string>());
-        const auto path = authorize(pathToUtf8(file.has_root_path() ? file : root / file));
+        const auto path = resolve(pathToUtf8(file.has_root_path() ? file : root / file));
+        requireAuthorized(path);
         if (!within(root, path))
             throw std::runtime_error("Document is outside selected workspace");
         params["file"] = pathToUtf8(path);

@@ -1085,3 +1085,8 @@ delays are separate from the test suite.
   Coverage includes inactive checkouts created before and after startup,
   explicit activation, removed registrations and unrelated repositories.
 - [ ] Windows and macOS validation pending.
+
+The native revision restores the original Python suites. Linux CTest passed
+4/4, including the new stdio activation test in tests/activation.cpp. The
+test creates reciprocal Git metadata before and after server startup and
+checks both language errors, tool guidance, explicit activation and removal.

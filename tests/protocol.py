@@ -73,9 +73,6 @@ class ProtocolTests(unittest.TestCase):
                           "workspace.clientRoots", "engine.capabilities", "semantic.query"])
         self.assertTrue(tools[0]["annotations"]["readOnlyHint"])
         self.assertFalse(tools[2]["annotations"]["readOnlyHint"])
-        for tool in tools:
-            if tool["name"] in ("workspace.discover", "engine.capabilities", "semantic.query"):
-                self.assertIn("workspace.open", tool["description"])
 
         call = self.tool("workspace.list")
         self.assertEqual(call["resultType"], "complete")

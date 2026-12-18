@@ -1909,3 +1909,7 @@ stdio server. Corrected MCP tool descriptions and shared workspace.open's
 registration lookup with inactive-root diagnostics. A match only changes
 the error guidance. Explicit open still owns activation, and active requests
 still check live membership. See [acceptance evidence](acceptance.md#linked-checkout-activation-2026-12-18).
+
+Moved the activation regression from Python to a native MCP client test.
+The new test exercises the built server in a separate process with a bounded
+CTest timeout. Existing real Git coverage remains unchanged.

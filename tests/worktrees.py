@@ -190,46 +190,6 @@ class Worktrees(unittest.TestCase):
                                  operation="definition", arguments={"file": "../independent/lib.cpp"})
             self.assertTrue(result["isError"])
 
-    def test_capabilities_require_explicit_activation(self):
-        self.initialize()
-        git(self.repo, "worktree", "add", "--detach", str(self.first), "HEAD")
-        with configured_server(self.base, None, [self.repo], {}) as client:
-            initial = client.ok("workspace.list")
-            git(self.repo, "worktree", "add", "--detach", str(self.second), "HEAD")
-            for _ in range(2):
-                discovered = client.ok("workspace.discover")
-                self.assertCountEqual(discovered["linkedWorktrees"], [str(self.first), str(self.second)])
-                for checkout in (self.first, self.second):
-                    for language in ("pipelang", "cpp"):
-                        result = client.tool("engine.capabilities", root=str(checkout), language=language)
-                        self.assertTrue(result.get("isError"), result)
-                        self.assertIn("workspace.open", result["content"][0]["text"])
-                self.assertEqual(client.ok("workspace.list"), initial)
-
-            query = client.tool("semantic.query", root=str(self.second), language="cpp",
-                                operation="workspaceSymbols", arguments={"query": "Target"})
-            self.assertTrue(query.get("isError"), query)
-            self.assertIn("workspace.open", query["content"][0]["text"])
-            self.assertEqual(client.ok("workspace.list"), initial)
-
-            for checkout in (self.first, self.second):
-                opened = client.ok("workspace.open", root=str(checkout))
-                self.assertEqual(opened["root"], str(checkout))
-                # No worker is configured. Reaching engine selection proves activation.
-                result = client.tool("engine.capabilities", root=opened["root"], language="cpp")
-                self.assertEqual(result["structuredContent"]["error"]["code"], "lsp_backend_unavailable")
-
-            git(self.repo, "worktree", "remove", str(self.second))
-            self.second.mkdir()
-            unrelated = self.base / "unrelated"
-            git(self.base, "init", str(unrelated))
-            for checkout in (self.second, unrelated):
-                result = client.tool("engine.capabilities", root=str(checkout), language="cpp")
-                self.assertTrue(result.get("isError"), result)
-                self.assertIn("outside startup-authorized", result["content"][0]["text"])
-                self.denied(client, checkout)
-            self.assertEqual(client.ok("workspace.discover")["linkedWorktrees"], [str(self.first)])
-
     def test_membership(self):
         self.initialize()
         with configured_server(self.base, [self.source], [], {"go": [sys.executable]}) as client:

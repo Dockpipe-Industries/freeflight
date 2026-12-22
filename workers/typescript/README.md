@@ -1,6 +1,31 @@
 # Internal TypeScript / JavaScript engine
 
-FreeFlight's C++ server starts this worker; users configure only FreeFlight. The official Apache-2.0 TypeScript 6.0.3 Language Service supplies semantic analysis. Node 22 or later is required in development and must be provisioned in distribution. No plugins, npm hooks, project scripts, transpilation or emitted code are executed. `dockpipe --workflow workers.typescript` stages the worker and tests in `bin/.local/typescript`, installs the pinned lockfile with npm lifecycle scripts disabled, and runs the semantic suite there. Dependencies never need to be installed under source directories. The workflow uses CMake file-copy commands, `npm ci --ignore-scripts --prefix bin/.local/typescript`, and `node --test bin/.local/typescript/test/worker.test.mjs` as native operations. Launch the staged worker with `node bin/.local/typescript/worker.mjs`.
+FreeFlight's C++ server starts this worker; users configure only FreeFlight. TypeScript 7.1.2 supplies native project loading and diagnostics. The pinned TypeScript 6.0.3 Language Service supplies editor operations during migration. Node 22 or later is required in development and must be provisioned in distribution. No plugins, npm hooks, project scripts, transpilation or emitted code are executed. `dockpipe --workflow workers.typescript` stages the worker and tests in `bin/.local/typescript`, installs the pinned lockfile with npm lifecycle scripts disabled, and runs the semantic suite there. Dependencies never need to be installed under source directories. The workflow uses CMake file-copy commands, `npm ci --ignore-scripts --prefix bin/.local/typescript`, and `node --test bin/.local/typescript/test/worker.test.mjs` as native operations. Launch the staged worker with `node bin/.local/typescript/worker.mjs`.
+
+## TypeScript 7 migration
+
+The worker starts the bundled platform compiler by absolute path through
+`typescript/sync`. One session serves the open workspace. Configuration and
+program reads go through the worker's bounded filesystem callbacks. External
+code execution is disabled, writes and removals are rejected, and closing the
+workspace releases the compiler. Each cached project can retain both a native
+program and an editor service. The snapshot budget excludes both engines'
+internal memory and the compiler process.
+
+The editor uses the same discovered files, compiler settings and TypeScript 7
+standard library. The `typescript-editor` npm alias pins 6.0.3 for navigation,
+symbols, hover, signatures, hierarchy and previews. Quick fixes use the editor's
+own diagnostics, so TypeScript 7 diagnostics can differ from the available fixes.
+There is no fallback to 6 for a failed native diagnostic request.
+
+Remove the alias and its packaging once the remaining editor operations can
+run against a bounded TypeScript 7 filesystem. Verify exact ranges, identities,
+write flags, edit hashes, no-write behavior, invalidation, resource failures and
+shutdown on every supported platform before removing the compatibility path.
+A standalone language server with unrestricted filesystem access would bypass
+the worker's read limits.
+
+## Worker protocol
 
 The internal transport is one UTF-8 JSON request per line: `{ "id": 1, "method": "open", "params": { "root": "/authorized/workspace" } }`. Responses contain the same ID and either `result` or `error.message`. C++ must authorize the root before opening it. `capabilities` reports implemented methods. Queries take `file` (absolute or relative to root) and zero-based UTF-16 `line` / `character` where needed. Rename also requires `newName`; it returns previews and SHA-256 preconditions only and never writes files. `organizeImports` takes a file and returns the same preview edit structure, using the official TypeScript import organization API. Symbols are per document. A definition inside the packaged TypeScript standard library may be returned; other reads remain confined to the authorized root, including symlink targets.
 

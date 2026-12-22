@@ -94,8 +94,9 @@ Set these environment variables before `dockpipe --workflow package.native`:
 | `NUGET_PACKAGES` | Absolute path to restored NuGet packages, containing the exact versions in the Roslyn lockfile. |
 
 CMake, Python 3, the .NET SDK and DockPipe must be on `PATH`. The C++ Release build
-must be available at `bin/.local/build`; the TypeScript staging directory must have
-`bin/.local/typescript/worker.mjs` and its pinned `node_modules/typescript` dependency.
+must be available at `bin/.local/build`. Run `workers.typescript` on the target
+host to stage both worker modules, TypeScript 7, its matching native compiler
+package and the pinned editor alias. Keep npm optional dependencies enabled.
 The RID-specific locked restore must already be satisfiable. If .NET rejects the
 lockfile for that RID, explicitly update and review the lockfile using the native
 SDK, then repeat validation; packaging does not silently rewrite dependency locks.
@@ -116,7 +117,10 @@ bin/freeflight[.exe]
 lib/freeflight/node/bin/node           # Unix
 lib/freeflight/node/node.exe           # Windows
 lib/freeflight/typescript/worker.mjs
+lib/freeflight/typescript/compiler.mjs
 lib/freeflight/typescript/node_modules/typescript/
+lib/freeflight/typescript/node_modules/@typescript/typescript-<platform>-<arch>/
+lib/freeflight/typescript/node_modules/typescript-editor/
 lib/freeflight/lsp/worker.mjs           # opt-in, with operator-provisioned backends
 lib/freeflight/roslyn/FreeFlight.Roslyn[.exe]
 lib/freeflight/roslyn/...              # self-contained .NET dependencies

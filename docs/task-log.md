@@ -1930,3 +1930,14 @@ imports from the pinned libraries without accepting SDK paths or exposing
 library locations as project results. The policy build helper now reads and
 writes fixed names in each target's build directory, removing the command-line
 file paths flagged by CodeQL. See [validation](acceptance.md#unchanged-lsp-adapter-2026-12-18).
+
+### 2026-12-21 — TypeScript 7 compiler migration (#117)
+
+Reproduced the missing classic API on 7.1.2. Routed project discovery and
+diagnostics through the synchronous native API with bounded callbacks. Kept
+6.0.3 under the editor alias for operations listed in the worker migration notes.
+Updated staging and host-specific packaging, including compiler and editor notices.
+The worker suite passed 36/36 on Linux x64. The MCP integration and resource
+recovery tests passed using existing local core and Roslyn binaries with .NET 11.
+This run did not rebuild Roslyn against the PR lockfile. Removing the editor alias
+still requires equivalent bounded TypeScript 7 editor APIs and fixture coverage.

@@ -1090,3 +1090,60 @@ The native revision restores the original Python suites. Linux CTest passed
 4/4, including the new stdio activation test in tests/activation.cpp. The
 test creates reciprocal Git metadata before and after server startup and
 checks both language errors, tool guidance, explicit activation and removal.
+
+After merging dev at 3986e39 into #107, Linux repo.check and core.build passed.
+All five core.test suites passed, including activation and all ten worktree
+tests with Go and clangd enabled.
+
+## Automatic C++ and PipeLang discovery (2026-12-18)
+
+- [x] Linux DockPipe repo.check, lint, core.build and core.test (3/3) passed.
+  With clangd 20.1.8,
+  gopls 0.23.0, Go 1.26.10 and PipeLang modelc built from 12c54d33, all
+  11 worktree tests passed. Two new checkouts shared the same engine settings.
+  The SDK directory was denied as a workspace.
+- [x] DockPipe integration.lsp passed 15 tests including discovery limits,
+  repository boundaries, inferred commands, database reload, real C++ core
+  navigation, Pyright and PipeLang import resolution. The optional DockPipe,
+  PipeServe and nominal interface cases were skipped.
+- [x] Real registered checkout 67f5c10, without a database or checkout-specific
+  settings. C++ resolved a local constant at line 31 and references at 33, 37
+  and 42. PipeLang resolved a method across files at line 13 and calls at 20
+  and 30. Both returned workspace symbols. Line numbers here are one-based.
+- [ ] Windows and macOS validation pending. Inferred commands do not establish
+  build parity or a successful build of the analyzed application.
+
+### Native discovery revision (2026-12-18)
+
+The results above describe the initial adapter implementation. After moving
+discovery policy to PipeLang, the Linux native build passed all four CTest
+suites, including the generated policy tests. The unchanged LSP suite passed
+11 tests with 4 optional cases skipped. A separate release build combining
+the activation change passed 4/4. An MCP probe against checkout 67f5c10
+reproduced the exact C++ and PipeLang definition and reference ranges above.
+The compiler and runtime headers came from the pinned 12c54d33 SDK.
+
+### Unchanged LSP adapter (2026-12-18)
+
+On Linux, the combined release build passed all four native suites and the
+separate activation test. With the adapter restored from dev and only the
+bundled editor compiler supplying PipeLang libraries, the same registered
+worktree returned both definitions and all five reference locations above.
+No additional workspace root or project settings were supplied.
+
+### TypeScript 7 compiler and 6 editor compatibility (#117)
+
+On Linux x64 with Node 24.11.1 and npm 11.6.2, the dependency-only change
+failed 28 of 34 worker tests. After migration, `dockpipe --workflow workers.typescript`
+passed 36/36, including native UTF-16 ranges, program reuse across editor
+queries and imported-file limit recovery. The staged runtime npm audit reported
+zero vulnerabilities. The six MCPB contract tests passed. A relocated Linux
+TypeScript bundle in a Unicode path returned diagnostic 2322 and the expected
+symbol using the host Node runtime. Full native packaging and cross-platform
+qualification require hosted CI.
+
+Hosted run 50930758213 passed the TypeScript and native bundle steps on all
+five hosts. Ubuntu 22.04 then rejected the static compiler's absent version
+section. After the policy adjustment all eight offline Jammy tests passed.
+Local readelf inspection reported no dynamic requirements for the pinned
+Linux x64 compiler and GLIBC 2.34 for the local FreeFlight core.

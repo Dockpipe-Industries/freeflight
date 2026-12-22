@@ -1913,3 +1913,51 @@ still check live membership. See [acceptance evidence](acceptance.md#linked-chec
 Moved the activation regression from Python to a native MCP client test.
 The new test exercises the built server in a separate process with a bounded
 CTest timeout. Existing real Git coverage remains unchanged.
+
+Reconciled both logs with dev at 3986e39, retaining the activation and
+discovery evidence. The merged Linux build passed all five CTest suites.
+
+## 2026-12-18 — Automatic C++ and PipeLang project discovery
+
+Shared bounded checkout traversal between the language adapters. Preserved
+explicit project selection and existing build database precedence. Added
+inferred clangd commands, automatic PipeLang entry selection, and optional
+operator-owned SDK inputs. Reproduced a Linux GCC header mismatch and verified
+navigation after matching the system compiler symlink. The older installed
+PipeLang compiler rejected the real fixture. Rebuilt the pinned compiler in
+an isolated generated directory and verified cross-file navigation with its
+libraries. See [acceptance evidence](acceptance.md#automatic-c-and-pipelang-discovery-2026-12-18).
+
+## 2026-12-18 — Compile project discovery from PipeLang
+
+Replaced the new Node discovery modules with a compiled PipeLang policy for
+entry selection, source grouping, database precedence and command construction.
+The C++ host enumerates authorized paths, handles limits and temporary files,
+and passes compiler inputs to the existing LSP adapter. Restored the original
+Python suites and added PipeLang assertions under CTest. The machine-wide
+C++ discovery setting preserves legacy database-only behavior for plain auto.
+See [native discovery evidence](acceptance.md#native-discovery-revision-2026-12-18).
+
+## 2026-12-18 — Keep SDK resolution in the native compiler
+
+Restored the LSP adapter from dev. The native editor compiler resolves missing
+imports from the pinned libraries without accepting SDK paths or exposing
+library locations as project results. The policy build helper now reads and
+writes fixed names in each target's build directory, removing the command-line
+file paths flagged by CodeQL. See [validation](acceptance.md#unchanged-lsp-adapter-2026-12-18).
+
+### 2026-12-21 — TypeScript 7 compiler migration (#117)
+
+Reproduced the missing classic API on 7.1.2. Routed project discovery and
+diagnostics through the synchronous native API with bounded callbacks. Kept
+6.0.3 under the editor alias for operations listed in the worker migration notes.
+Updated staging and host-specific packaging, including compiler and editor notices.
+The worker suite passed 36/36 on Linux x64. The MCP integration and resource
+recovery tests passed using existing local core and Roslyn binaries with .NET 11.
+This run did not rebuild Roslyn against the PR lockfile. Removing the editor alias
+still requires equivalent bounded TypeScript 7 editor APIs and fixture coverage.
+
+The Ubuntu 22.04 compatibility check now requires the compiler ELF and accepts
+empty ABI requirements only for its exact path with static executable evidence.
+Dynamic binaries retain the existing version checks. All eight offline policy
+tests passed. Hosted clean Ubuntu and Fedora container reruns remain pending.

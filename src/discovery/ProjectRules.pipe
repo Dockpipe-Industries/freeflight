@@ -1,0 +1,82 @@
+/// <summary>Choose analysis inputs from checkout-relative names supplied by the filesystem host.</summary>
+public Class ProjectRules {
+    /// <summary>Choose an entry deterministically from sorted sources. Only exact local hints qualify.</summary>
+    public int EntryPriority(string name, string relativeName, string manifest) {
+        string option = "--project-entry ";
+        if (relativeName != "" && manifest != "") {
+            string padded = manifest + " ";
+            if (string.Utf8IndexOf(padded, option + relativeName + " ", 0) >= 0 ||
+                string.Utf8IndexOf(padded, option + relativeName + "\n", 0) >= 0 ||
+                string.Utf8IndexOf(padded, option + "\"" + relativeName + "\"", 0) >= 0)
+                return 0;
+        }
+        if (name == "Entry.pipe")
+            return 1;
+        if (name == "Main.pipe")
+            return 2;
+        if (name == "Startup.pipe")
+            return 3;
+        return 4;
+    }
+
+    /// <summary>Group nested module folders under the conventional source directory.</summary>
+    public string SourceRoot(string parent) {
+        int index = string.Utf8IndexOf("/" + parent + "/", "/src/", 0);
+        if (index < 0)
+            return parent;
+        return string.Utf8Slice(parent, 0, index + 3);
+    }
+
+    /// <summary>Only translation units participate in inferred builds.</summary>
+    public string Driver(string extension) {
+        if (extension == ".c")
+            return "clang";
+        if (extension == ".cpp" || extension == ".cc" || extension == ".cxx" ||
+            extension == ".cppm" || extension == ".ixx" || extension == ".C" ||
+            extension == ".mm" || extension == ".m")
+            return "clang++";
+        return "";
+    }
+
+    /// <summary>Prefer a real project database over synthesized flags.</summary>
+    public bool Infer(bool localDatabase, bool inheritedDatabase, bool explicitBuild, int units) {
+        return !localDatabase && !inheritedDatabase && !explicitBuild && units > 0;
+    }
+
+    /// <summary>Prepare a clangd argument vector without evaluating shell strings.</summary>
+    public List<string> Arguments(string extension,
+        string file,
+        string root,
+        string toolchain,
+        string nativeHeaders,
+        string jsonHeaders) {
+        string driver = Driver(extension);
+        List<string> flags = List<string>.Empty();
+        flags.Add(driver);
+        if (driver == "clang")
+            flags.Add("-std=c17");
+        else
+            flags.Add("-std=c++20");
+        if (toolchain != "")
+            flags.Add("--gcc-install-dir=" + toolchain);
+        flags.Add("-I" + root);
+        flags.Add("-I" + root + "/include");
+        flags.Add("-I" + root + "/src");
+        if (nativeHeaders != "")
+            flags.Add("-I" + nativeHeaders);
+        if (jsonHeaders != "")
+            flags.Add("-I" + jsonHeaders);
+        flags.Add("-c");
+        flags.Add(file);
+        return flags;
+    }
+
+    /// <summary>Decide whether another top-level search root is needed for this source.</summary>
+    public bool NeedsRoot(List<string> selected, string directory) {
+        foreach (string parent in selected) {
+            if (directory == parent || string.StartsWith(directory, parent + "/"))
+                return false;
+        }
+        return true;
+    }
+}

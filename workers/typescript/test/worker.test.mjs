@@ -680,3 +680,54 @@ test("inherited compiler settings and preserved-mtime related sources refresh", 
   assert.deepEqual(worker.handle("diagnostics", { file: "a.ts" }).map((item) => item.code), [2322, 7006]);
   assert.equal(worker.projects.get(path.join(root, "tsconfig.json")).service, retained);
 });
+
+test("native diagnostics use UTF-16 ranges and retain the program across editor queries", (t) => {
+  const { root, worker } = fixture(t);
+  const file = path.join(root, "unicode.ts");
+  const source = 'const emoji = "😀"; const wrong: string = 42;';
+  fs.writeFileSync(file, source);
+
+  const diagnostics = worker.handle("diagnostics", { file });
+  const start = source.indexOf("wrong");
+  assert.equal(diagnostics.length, 1);
+  assert.equal(diagnostics[0].code, 2322);
+  assert.equal(diagnostics[0].severity, "error");
+  assert.equal(diagnostics[0].file, file);
+  assert.deepEqual(diagnostics[0].range, {
+    start: { line: 0, character: start },
+    end: { line: 0, character: start + "wrong".length },
+  });
+
+  const project = worker.projects.get(path.join(root, "tsconfig.json"));
+  const program = project.program;
+  assert.ok(program);
+  assert.equal(project.options.plugins, undefined);
+  const symbols = worker.handle("symbols", { file });
+  assert.ok(symbols.some((item) => item.name === "wrong"));
+  assert.deepEqual(worker.handle("diagnostics", { file }), diagnostics);
+  assert.equal(project.program, program);
+});
+
+test("native compiler callbacks enforce imported file limits and recover", (t) => {
+  const { root, worker } = fixture(t);
+  const config = {
+    compilerOptions: { noLib: true },
+    files: ["a.ts"],
+  };
+  fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify(config));
+  fs.writeFileSync(path.join(root, "a.ts"), 'import { value } from "./dependency";\nexport const result: number = value;');
+  const dependency = path.join(root, "dependency.ts");
+  fs.writeFileSync(dependency, " ".repeat(1025));
+  worker.open({ root, resources: { maxFileBytes: 1024 } });
+
+  assert.throws(() => worker.handle("diagnostics", { file: "a.ts" }), (error) => {
+    assert.equal(error.details.code, "resource_limit_exceeded");
+    assert.equal(error.details.path, "dependency.ts");
+    assert.equal(error.details.observed, 1025);
+    return true;
+  });
+  assert.equal(worker.projects.size, 0);
+  assert.equal(worker.compiler, undefined);
+  fs.writeFileSync(dependency, "export const value = 42;");
+  assert.deepEqual(worker.handle("diagnostics", { file: "a.ts" }), []);
+});

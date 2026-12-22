@@ -219,6 +219,44 @@ def pack_mcpb(bundle, system, rid, temporary):
     return archive
 
 
+def bundle_typescript(lib, notices, system, arch):
+    """Copy the pinned worker, editor and host compiler and return the native executable."""
+    suffix = ".exe" if system == "win" else ""
+    stage = REPO / "bin/.local/typescript"
+    npm_platform = {"osx": "darwin", "linux": "linux", "win": "win32"}[system]
+    compiler_package = f"@typescript/typescript-{npm_platform}-{arch}"
+    dependencies = json.loads((REPO / "workers/typescript/package.json").read_text())["dependencies"]
+    packages = {
+        "typescript": dependencies["typescript"],
+        compiler_package: dependencies["typescript"],
+        "typescript-editor": dependencies["typescript-editor"].removeprefix("npm:typescript@"),
+    }
+    for name, version in packages.items():
+        metadata = json.loads((stage / "node_modules" / name / "package.json").read_text())
+        expected_name = "typescript" if name == "typescript-editor" else name
+        if metadata["name"] != expected_name or metadata["version"] != version:
+            raise RuntimeError(f"Unexpected staged TypeScript package for {name}")
+    worker_sources = ("worker.mjs", "compiler.mjs")
+    for name in worker_sources:
+        if digest(stage / name) != digest(REPO / "workers/typescript" / name):
+            raise RuntimeError(f"Staged {name} is stale; run workers.typescript")
+
+    for name in packages:
+        copy_tree(stage / "node_modules" / name, lib / "typescript/node_modules" / name)
+    compiler = lib / "typescript/node_modules" / compiler_package / "lib" / ("tsc" + suffix)
+    for name in worker_sources:
+        copy_file(stage / name, lib / "typescript" / name)
+
+    editor = stage / "node_modules/typescript-editor"
+    copy_file(editor / "LICENSE.txt", notices / "typescript-editor-LICENSE")
+    copy_file(editor / "ThirdPartyNoticeText.txt", notices / "typescript-editor-NOTICE.txt")
+    for name in ("typescript", compiler_package):
+        source = stage / "node_modules" / name
+        copy_file(source / "LICENSE", notices / (source.name + "-LICENSE"))
+        copy_file(source / "NOTICE.txt", notices / (source.name + "-NOTICE.txt"))
+    return compiler
+
+
 def main():
     source_commit = run(["git", "-C", REPO, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     source_tree = run(["git", "-C", REPO, "rev-parse", "HEAD^{tree}"], capture_output=True, text=True).stdout.strip()
@@ -240,11 +278,6 @@ def main():
     actual = run([node, "--version"], capture_output=True, text=True).stdout.strip()
     if actual != node_version:
         raise RuntimeError("Node version mismatch: " + actual)
-    stage = REPO / "bin/.local/typescript"
-    if json.loads((stage / "node_modules/typescript/package.json").read_text())["version"] != json.loads((REPO / "workers/typescript/package.json").read_text())["dependencies"]["typescript"]:
-        raise RuntimeError("Staged TypeScript differs from the declared pinned dependency")
-    if digest(stage / "worker.mjs") != digest(REPO / "workers/typescript/worker.mjs"):
-        raise RuntimeError("Staged TypeScript worker is stale; run workers.typescript")
     output = REPO / "bin/.local/packages"
     output.mkdir(parents=True, exist_ok=True)
     # Only this invocation's temporary directory is cleaned; existing developer output is preserved.
@@ -256,8 +289,8 @@ def main():
         lib = bundle / "lib/freeflight"
         bundled_node = lib / "node" / ("node.exe" if system == "win" else "bin/node")
         copy_file(node, bundled_node)
-        copy_tree(stage / "node_modules/typescript", lib / "typescript/node_modules/typescript")
-        copy_file(stage / "worker.mjs", lib / "typescript/worker.mjs")
+        notices = bundle / "share/freeflight/licenses"
+        compiler = bundle_typescript(lib, notices, system, arch)
         copy_tree(REPO / "workers/lsp", lib / "lsp")
         run(["dotnet", "publish", REPO / "workers/roslyn/FreeFlight.Roslyn.csproj", "--configuration", "Release", "--runtime", rid, "--self-contained", "true", "-p:RestoreLockedMode=true", "--artifacts-path", REPO / "bin/.local/roslyn", "--output", lib / "roslyn", "-p:PublishSingleFile=false"])
         roslyn = lib / ("roslyn/FreeFlight.Roslyn" + suffix)
@@ -270,14 +303,12 @@ def main():
                          "Microsoft.CodeAnalysis.Workspaces.MSBuild.Contracts.dll", "Microsoft.Build.Locator.dll"):
                 if not (host / name).is_file():
                     raise RuntimeError("Windows Framework build host missing from publish output: " + name)
-        for executable in (bundle / ("bin/freeflight" + suffix), bundled_node, roslyn):
+        for executable in (bundle / ("bin/freeflight" + suffix), bundled_node, compiler, roslyn):
             if not executable.is_file() or (system != "win" and not os.access(executable, os.X_OK)):
                 raise RuntimeError("Expected executable missing: " + str(executable))
-        notices = bundle / "share/freeflight/licenses"
         copy_file(find_license(node_root, ["LICENSE"]), notices / "node-LICENSE")
         copy_file(find_license(dotnet_licenses, ["LICENSE.txt", "LICENSE.TXT", "LICENSE"]), notices / "dotnet-LICENSE")
         copy_file(find_license(dotnet_licenses, ["ThirdPartyNotices.txt", "THIRD-PARTY-NOTICES.TXT", "THIRD-PARTY-NOTICES.txt"]), notices / "dotnet-THIRD-PARTY-NOTICES")
-        copy_file(stage / "node_modules/typescript/LICENSE.txt", notices / "typescript-LICENSE")
         copy_file(REPO / "bin/.local/build/_deps/json-src/LICENSE.MIT", notices / "nlohmann-json-LICENSE")
         lock = json.loads((REPO / "workers/roslyn/packages.lock.json").read_text())
         for package, info in lock["dependencies"]["net11.0"].items():

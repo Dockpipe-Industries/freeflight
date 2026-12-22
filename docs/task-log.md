@@ -1902,6 +1902,21 @@ repository-location variables for each fixture Git subprocess. Added failing
 then passing regressions for both review findings and documented the remaining
 budget limit in docs/workspaces.md. See docs/acceptance.md for Linux evidence.
 
+## 2026-12-18 — Linked checkout activation
+
+Reproduced the discrepancy between discovery and capabilities on a single
+stdio server. Corrected MCP tool descriptions and shared workspace.open's
+registration lookup with inactive-root diagnostics. A match only changes
+the error guidance. Explicit open still owns activation, and active requests
+still check live membership. See [acceptance evidence](acceptance.md#linked-checkout-activation-2026-12-18).
+
+Moved the activation regression from Python to a native MCP client test.
+The new test exercises the built server in a separate process with a bounded
+CTest timeout. Existing real Git coverage remains unchanged.
+
+Reconciled both logs with dev at 3986e39, retaining the activation and
+discovery evidence. The merged Linux build passed all five CTest suites.
+
 ## 2026-12-18 — Automatic C++ and PipeLang project discovery
 
 Shared bounded checkout traversal between the language adapters. Preserved

@@ -1073,6 +1073,28 @@ delays are separate from the test suite.
 - [x] DockPipe core.build, core.test (3/3) and lint passed. All ten worktree
   tests passed with gopls and clangd. Native macOS and Windows reruns pending.
 
+## Linked checkout activation (2026-12-18)
+
+- [x] Linux stdio reproduction on the original build with an external checkout
+  added after the first workspace.list response. Repeated discovery listed it,
+  but C++ and PipeLang capabilities rejected it until workspace.open. Restarting
+  with the same configuration reproduced both rejections.
+- [x] DockPipe repo.check, core.build, core.test (3/3) and lint passed on Linux.
+  All 11 tests in tests/worktrees.py passed with clangd 20.1.8, gopls 0.23.0
+  and Go 1.26.10. System Go 1.22.12 could not load the Go 1.23 fixture.
+  Coverage includes inactive checkouts created before and after startup,
+  explicit activation, removed registrations and unrelated repositories.
+- [ ] Windows and macOS validation pending.
+
+The native revision restores the original Python suites. Linux CTest passed
+4/4, including the new stdio activation test in tests/activation.cpp. The
+test creates reciprocal Git metadata before and after server startup and
+checks both language errors, tool guidance, explicit activation and removal.
+
+After merging dev at 3986e39 into #107, Linux repo.check and core.build passed.
+All five core.test suites passed, including activation and all ten worktree
+tests with Go and clangd enabled.
+
 ## Automatic C++ and PipeLang discovery (2026-12-18)
 
 - [x] Linux DockPipe repo.check, lint, core.build and core.test (3/3) passed.

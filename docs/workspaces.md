@@ -62,6 +62,12 @@ worktree storage directories out of the policy.
   and use the returned root for capabilities and queries. No client-root event,
   preliminary discovery or per-worktree restart is required. Optional
   `workspace.discover` reports `linkedWorktrees` separately from active projects.
+  Neither discovery nor `engine.capabilities` activates a checkout. If a client
+  exposes dotted names with underscores, call `workspace_open` before
+  `engine_capabilities` or `semantic_query`. Older builds can report an inactive
+  checkout as outside startup-authorized roots. Restarting with the same policy
+  still leaves it inactive. Open it explicitly in each new server session.
+
   Discovery checks explicitly named repositories before scanning broader
   folders, including when a repository in `trustedRoots` sits under a folder
   in `roots`. Within each group, configuration order applies, with `roots`

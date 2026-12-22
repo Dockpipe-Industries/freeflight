@@ -1941,3 +1941,8 @@ The worker suite passed 36/36 on Linux x64. The MCP integration and resource
 recovery tests passed using existing local core and Roslyn binaries with .NET 11.
 This run did not rebuild Roslyn against the PR lockfile. Removing the editor alias
 still requires equivalent bounded TypeScript 7 editor APIs and fixture coverage.
+
+The Ubuntu 22.04 compatibility check now requires the compiler ELF and accepts
+empty ABI requirements only for its exact path with static executable evidence.
+Dynamic binaries retain the existing version checks. All eight offline policy
+tests passed. Hosted clean Ubuntu and Fedora container reruns remain pending.

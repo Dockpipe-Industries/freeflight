@@ -13,6 +13,10 @@ import tempfile
 import uuid
 
 ROOT = Path(__file__).resolve().parents[3]
+TYPESCRIPT_COMPILER = (
+    'freeflight-linux-x64/lib/freeflight/typescript/node_modules/'
+    '@typescript/typescript-linux-x64/lib/tsc'
+)
 LIMITS = {'GLIBC': (2, 35), 'GLIBCXX': (3, 4, 30), 'CXXABI': (1, 3, 13)}
 IMAGE = 'ubuntu:22.04@sha256:98510ac07bb4545e389be502a8918b385c018bfe4ceeb5ac7e0375c782268b04'
 PACKAGES = ['ca-certificates', 'libc6', 'libgcc-s1', 'libgssapi-krb5-2', 'libicu70',
@@ -84,7 +88,20 @@ def clean_runtime(archive, profile='ubuntu22'):
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
 
 
-def version_needs(output):
+def version_needs(output, member=None):
+    """Return ABI requirements, accepting only the verified static compiler without versions."""
+    if member == TYPESCRIPT_COMPILER and 'Version needs section' not in output:
+        static_executable = (
+            'Elf file type is EXEC ' in output
+            and re.search(r'^\s*LOAD\s+0x', output, re.MULTILINE)
+            and not re.search(r'^\s*(INTERP|DYNAMIC)\s', output, re.MULTILINE)
+            and 'There is no dynamic section in this file.' in output
+            and 'No version information found in this file.' in output
+        )
+        if static_executable:
+            return {}
+
+
     # readelf also prints version definitions. Only consumers' needs constrain
     # deployment; definitions must never be mistaken for required symbols.
     needs = output.split('Version needs section', 1)
@@ -136,9 +153,14 @@ def main():
             if data[:4] != b'\x7fELF':
                 continue
             target.write_bytes(data)
-            output = subprocess.check_output(['readelf', '--version-info', '--wide', str(target)], text=True,
-                                             env=dict(os.environ, LC_ALL='C'))
-            results[item.name] = version_needs(output)
+            output = subprocess.check_output(
+                ['readelf', '--program-headers', '--dynamic', '--version-info', '--wide', str(target)],
+                text=True,
+                env=dict(os.environ, LC_ALL='C'),
+            )
+            results[item.name] = version_needs(output, item.name)
+    if TYPESCRIPT_COMPILER not in results:
+        raise ValueError('Bundled TypeScript compiler ELF missing')
     required = ['bin/freeflight', 'lib/freeflight/node/bin/node', 'lib/freeflight/roslyn/FreeFlight.Roslyn',
                 'lib/freeflight/roslyn/libcoreclr.so']
     if not all('freeflight-linux-x64/' + name in results for name in required):

@@ -31,6 +31,24 @@ class CompatibilityTests(unittest.TestCase):
             with self.subTest(output=output), self.assertRaises(ValueError):
                 check.version_needs(output)
 
+    def test_static_compiler_requires_positive_program_header_evidence(self):
+        output = (
+            'Elf file type is EXEC (Executable file)\n'
+            '  LOAD 0x000000 0x400000\n'
+            'There is no dynamic section in this file.\n'
+            'No version information found in this file.\n'
+        )
+        self.assertEqual(check.version_needs(output, check.TYPESCRIPT_COMPILER), {})
+        with self.assertRaises(ValueError):
+            check.version_needs(output, 'freeflight-linux-x64/bin/freeflight')
+        for segment in ('INTERP', 'DYNAMIC', 'NOTE'):
+            with self.subTest(segment=segment), self.assertRaises(ValueError):
+                check.version_needs(output.replace('LOAD', segment), check.TYPESCRIPT_COMPILER)
+
+    def test_dynamic_compiler_still_obeys_jammy_limits(self):
+        with self.assertRaisesRegex(ValueError, 'Exceeds Ubuntu'):
+            check.version_needs('Version needs section\n Name: GLIBC_2.38', check.TYPESCRIPT_COMPILER)
+
     def test_clean_container_uses_only_bundle_and_cleans_unique_image(self):
         self.check_clean_container('ubuntu22', check.IMAGE, 'libicu70 libssl3 libstdc++6', '/usr/bin/dpkg-query')
 

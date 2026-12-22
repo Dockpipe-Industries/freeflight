@@ -1119,3 +1119,9 @@ zero vulnerabilities. The six MCPB contract tests passed. A relocated Linux
 TypeScript bundle in a Unicode path returned diagnostic 2322 and the expected
 symbol using the host Node runtime. Full native packaging and cross-platform
 qualification require hosted CI.
+
+Hosted run 50930758213 passed the TypeScript and native bundle steps on all
+five hosts. Ubuntu 22.04 then rejected the static compiler's absent version
+section. After the policy adjustment all eight offline Jammy tests passed.
+Local readelf inspection reported no dynamic requirements for the pinned
+Linux x64 compiler and GLIBC 2.34 for the local FreeFlight core.

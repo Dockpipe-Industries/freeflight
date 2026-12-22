@@ -10,7 +10,7 @@ steps:
   - id: source
     kind: host
     cwd: repo
-    cmd: cmake -E copy_if_different workers/typescript/worker.mjs workers/typescript/package.json workers/typescript/package-lock.json bin/.local/typescript
+    cmd: cmake -E copy_if_different workers/typescript/worker.mjs workers/typescript/compiler.mjs workers/typescript/package.json workers/typescript/package-lock.json bin/.local/typescript
   - id: tests
     kind: host
     cwd: repo

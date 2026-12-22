@@ -3,7 +3,7 @@
 This change follows the published
 [`v0.1.0-preview.20261020.trusted.1997d38`](https://github.com/Dockpipe-Industries/freeflight/releases/tag/v0.1.0-preview.20261020.trusted.1997d38)
 trusted-loading preview. The corrected preview candidate adds the qualified external compiler-input repair,
-.NET 11 RC2 runtime, StringTools 18.11.0, TypeScript 6.0.3 and setup-python 7.
+.NET 11 RC2 runtime, StringTools 18.11.0, TypeScript 7.1.2 with the 6.0.3 editor service and setup-python 7.
 Publication is authorized and will follow exact-source qualification and promotion.
 That preview still requires both `roots` and `trustedRoots`; use its release notes
 when configuring it. No active client configuration or user session is changed by
@@ -120,4 +120,5 @@ qualification; release automation publishes those tested bytes after promotion.
 4.7/4.8/4.8.1 plus SDK-style net48 are qualified; this is not universal legacy
 project support. The real Biztraak solution remains unverified. No active MCP
 configuration or user session is changed by publishing this preview. TypeScript 7
-is held because it lacks the classic Language Service API required by this worker.
+now loads projects and reports diagnostics. The [worker migration notes](../workers/typescript/README.md#typescript-7-migration)
+describe the editor operations that still require the classic service.

@@ -1108,3 +1108,20 @@ separate activation test. With the adapter restored from dev and only the
 bundled editor compiler supplying PipeLang libraries, the same registered
 worktree returned both definitions and all five reference locations above.
 No additional workspace root or project settings were supplied.
+
+### TypeScript 7 compiler and 6 editor compatibility (#117)
+
+On Linux x64 with Node 24.11.1 and npm 11.6.2, the dependency-only change
+failed 28 of 34 worker tests. After migration, `dockpipe --workflow workers.typescript`
+passed 36/36, including native UTF-16 ranges, program reuse across editor
+queries and imported-file limit recovery. The staged runtime npm audit reported
+zero vulnerabilities. The six MCPB contract tests passed. A relocated Linux
+TypeScript bundle in a Unicode path returned diagnostic 2322 and the expected
+symbol using the host Node runtime. Full native packaging and cross-platform
+qualification require hosted CI.
+
+Hosted run 50930758213 passed the TypeScript and native bundle steps on all
+five hosts. Ubuntu 22.04 then rejected the static compiler's absent version
+section. After the policy adjustment all eight offline Jammy tests passed.
+Local readelf inspection reported no dynamic requirements for the pinned
+Linux x64 compiler and GLIBC 2.34 for the local FreeFlight core.

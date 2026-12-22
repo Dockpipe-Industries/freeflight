@@ -2,12 +2,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import ts from "typescript";
+import ts from "typescript-editor";
+import { Compiler, library as libRoot } from "./compiler.mjs";
 
-const require = createRequire(import.meta.url);
-const libRoot = path.dirname(require.resolve("typescript"));
 const inside = (root, file) => {
   const rel = path.relative(root, file);
   return (
@@ -95,7 +93,9 @@ export class Worker {
     if (typeof file !== "string" || file.includes("\0"))
       throw new Error("Invalid file path");
     const resolved = fs.realpathSync(path.resolve(this.root, file));
-    if (!inside(this.root, resolved) && !(library && inside(libRoot, resolved)))
+    const standardLibrary = library && inside(libRoot, resolved) &&
+      (resolved === libRoot || resolved.endsWith(".d.ts"));
+    if (!inside(this.root, resolved) && !standardLibrary)
       throw new Error("Path outside authorized workspace");
     return resolved;
   }
@@ -169,7 +169,11 @@ export class Worker {
       const cost = Math.max(bytes, text.length * 2);
       if (cost <= capacity) {
         while (this.snapshotBytes + cost > capacity) {
-          const oldest = this.snapshots.keys().next().value;
+          // Keep the active config warm while large source files cycle through the LRU.
+          const keys = this.snapshots.keys();
+          let oldest = keys.next().value;
+          if (oldest === this.activeConfig && this.snapshots.size > 1)
+            oldest = keys.next().value;
           this.snapshotBytes -= this.snapshots.get(oldest).bytes;
           this.snapshots.delete(oldest);
         }
@@ -222,7 +226,9 @@ export class Worker {
     return { root: this.root, resources: this.resources, ...this.capabilities() };
   }
   close() {
-    for (const p of this.projects.values()) p.service.dispose();
+    for (const project of this.projects.values()) project.service.dispose();
+    this.compiler?.close();
+    this.compiler = undefined;
     this.projects.clear();
     this.snapshots.clear();
     this.versions.clear();
@@ -258,6 +264,7 @@ export class Worker {
     const key = config || this.root;
     if (!this.projects.has(key) && this.projects.size >= 8) {
       const oldest = this.projects.keys().next().value;
+      this.projects.get(oldest).program?.dispose();
       this.projects.get(oldest).service.dispose();
       this.projects.delete(oldest);
     }
@@ -268,67 +275,12 @@ export class Worker {
     this.budgetBytes = [...this.budget.values()].reduce((sum, bytes) => sum + bytes, 0);
     this.querySizes = new Map();
     this.directoryEntries = 0;
-    const configText = config ? this.read(config) : "";
     let p = this.projects.get(key);
-    // Reparse config on each request, including inherited configs. No plugin loader is used.
-    const parseHost = {
-      useCaseSensitiveFileNames: ts.sys.useCaseSensitiveFileNames,
-      readFile: (f) => this.read(f),
-      fileExists: (f) => this.allowed(f),
-      readDirectory: (dir, extensions, exclude, include, depth) =>
-        this.allowed(dir, false)
-          ? ts.matchFiles(dir, extensions, exclude, include,
-              ts.sys.useCaseSensitiveFileNames, this.root, depth,
-              (directory) => {
-                const files = [], directories = [];
-                if (!this.allowed(directory, false)) return { files, directories };
-                const handle = fs.opendirSync(directory);
-                try {
-                  for (let entry; (entry = handle.readSync()) !== null;) {
-                    this.checkResource("maxDirectoryEntries", directory, ++this.directoryEntries);
-                    if (entry.isSymbolicLink()) continue;
-                    if (entry.isDirectory()) directories.push(entry.name);
-                    else if (entry.isFile()) files.push(entry.name);
-                  }
-                } finally { handle.closeSync(); }
-                return { files, directories };
-              }, (file) => this.resolve(file, false))
-          : [],
-    };
-    let parsed;
-    if (config) {
-      const result = ts.parseConfigFileTextToJson(config, configText);
-      if (result.error)
-        throw new Error(
-          ts.flattenDiagnosticMessageText(result.error.messageText, "\n"),
-        );
-      parsed = ts.parseJsonConfigFileContent(
-        result.config,
-        parseHost,
-        path.dirname(config),
-        undefined,
-        config,
-      );
-      const fatal = parsed.errors.filter((e) => e.code !== 18003);
-      if (fatal.length)
-        throw new Error(
-          fatal
-            .map((e) => ts.flattenDiagnosticMessageText(e.messageText, "\n"))
-            .join("\n"),
-        );
-    } else {
-      parsed = {
-        options: {
-          allowJs: true,
-          checkJs: true,
-          noEmit: true,
-          target: ts.ScriptTarget.ES2022,
-          module: ts.ModuleKind.NodeNext,
-          moduleResolution: ts.ModuleResolutionKind.NodeNext,
-        },
-        fileNames: [file],
-      };
-    }
+    this.activeConfig = config;
+    // Check initial config readability before launching the compiler transport.
+    if (config && !this.compiler) this.read(config);
+    this.compiler ??= new Compiler(this);
+    const parsed = this.compiler.parse(config, file);
     if (parsed.projectReferences?.length) {
       const message = "TypeScript project-reference graphs are not supported by this worker";
       const error = new Error(message);
@@ -362,18 +314,21 @@ export class Worker {
       ([name, probe]) => this.resolutionStamp(name, probe.metadata) !== probe.stamp,
     );
     if (p && (p.fingerprint !== fingerprint || resolutionChanged)) {
+      p.program?.dispose();
       p.service.dispose();
       this.projects.delete(key);
       p = undefined;
     }
     if (!p) {
-      if (this.projects.size >= 8) {
-        const oldest = this.projects.keys().next().value;
-        this.projects.get(oldest).service.dispose();
-        this.projects.delete(oldest);
-      }
-      p = { fingerprint, files: parsed.fileNames, options: parsed.options,
-        resolutionProbes: new Map() };
+      p = {
+        fingerprint,
+        files: parsed.fileNames,
+        options: parsed.options,
+        resolutionProbes: new Map(),
+        inputs: new Map(),
+      };
+      // The native compiler owns project discovery. Keep the classic editor
+      // service for operations absent from the bounded TypeScript 7 API.
       const host = {
         getCompilationSettings: () => p.options,
         getScriptFileNames: () => p.files,
@@ -385,7 +340,7 @@ export class Worker {
             : ts.ScriptSnapshot.fromString(text);
         },
         getCurrentDirectory: () => this.root,
-        getDefaultLibFileName: (o) => ts.getDefaultLibFilePath(o),
+        getDefaultLibFileName: (options) => path.join(libRoot, ts.getDefaultLibFileName(options)),
         fileExists: (f) => {
           this.trackResolution(p, f);
           return this.allowed(f);
@@ -394,7 +349,11 @@ export class Worker {
           this.trackResolution(p, f, true);
           return this.read(f);
         },
-        readDirectory: parseHost.readDirectory,
+        readDirectory: (dir, extensions, exclude, include, depth) =>
+          ts.matchFiles(dir, extensions, exclude, include,
+            ts.sys.useCaseSensitiveFileNames, this.root, depth,
+            (directory) => this.compiler.entries(directory),
+            (name) => this.resolve(name, true)),
         directoryExists: (f) => {
           try {
             this.trackResolution(p, f, true);
@@ -404,12 +363,10 @@ export class Worker {
             return false;
           }
         },
-        getDirectories: (dir) =>
-          (this.trackResolution(p, dir, true), this.allowed(dir))
-            ? ts.sys
-                .getDirectories(dir)
-                .filter((f) => this.allowed(path.join(dir, f)))
-            : [],
+        getDirectories: (dir) => {
+          this.trackResolution(p, dir, true);
+          return this.compiler.entries(dir).directories;
+        },
         realpath: (f) => this.resolve(f, true),
         useCaseSensitiveFileNames: () => ts.sys.useCaseSensitiveFileNames,
         getNewLine: () => "\n",
@@ -543,7 +500,9 @@ export class Worker {
       throw new Error(`Unsupported method: ${method}`);
     const file = this.resolve(params.file);
     this.freshTarget = file;
-    const p = this.project(file), service = p.service;
+    const p = this.project(file);
+    if (method === "diagnostics") return this.compiler.diagnostics(p, file);
+    const service = p.service;
     const program = service.getProgram();
     const source = program?.getSourceFile(file);
     const analyzed = { getProgram: () => program };
@@ -557,27 +516,6 @@ export class Worker {
       });
       return (service.getNavigationTree(file).childItems || []).map(convert);
     }
-    if (method === "diagnostics")
-      return [
-        ...service.getSyntacticDiagnostics(file),
-        ...service.getSemanticDiagnostics(file),
-      ]
-        .map((d) => ({
-          code: d.code,
-          severity: ts.DiagnosticCategory[d.category].toLowerCase(),
-          message: ts.flattenDiagnosticMessageText(d.messageText, "\n"),
-          ...(d.file
-            ? this.location(d.file.fileName, {
-                start: d.start ?? 0,
-                length: d.length ?? 0,
-              })
-            : {}),
-        }))
-        .sort(
-          (a, b) =>
-            (a.range?.start.line ?? 0) - (b.range?.start.line ?? 0) ||
-            a.code - b.code,
-        );
     if (method === "organizeImports") {
       const changes = service.organizeImports(
         { type: "file", fileName: file },
